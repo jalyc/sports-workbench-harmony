@@ -313,7 +313,7 @@ export struct HeroView {
       ? e.description
       : (e.time.length > 0 ? e.time + ' 开始' : '按计划执行');
     const clean: string = raw.split('\n').join(' · ');
-    return clean.length > 72 ? clean.slice(0, 72) : clean;
+    return clean.length > 160 ? clean.slice(0, 160) : clean;
   }
 
   private cardTitle(c: HeroCard | undefined): string {
@@ -430,44 +430,46 @@ export struct HeroView {
             }, (_r: EventPlan, idx: number) => String(idx))
           }.width('100%')
 
+          // 手机端 .countdown 单列：上方倒计时主数字行，下方水平分隔线 + 今日训练提示
           Row({ space: 0 }) {
-            // 左大数字
-            Column({ space: 2 }) {
+            Column({ space: 4 }) {
               Row({ space: 2 }) {
                 Text(this.leftBig(this.activeCard())).fontSize(36).fontWeight(FontWeight.Bolder)
                   .fontColor('#FFFFFF')
-                Text(this.leftUnit(this.activeCard())).fontSize(18).fontWeight(FontWeight.Bold)
+                Text(this.leftUnit(this.activeCard())).fontSize(20).fontWeight(FontWeight.Bold)
                   .fontColor('#FFFFFF').opacity(0.9)
               }
-              Text(this.leftLabel(this.activeCard())).fontSize(11).fontColor('#FFFFFF').opacity(0.85)
-            }.width('30%')
-            Column().width(1).height(40).backgroundColor('rgba(255,255,255,0.3)')
-            // 右大数字
-            Column({ space: 2 }) {
+              Text(this.leftLabel(this.activeCard())).fontSize(11.5).fontColor('#FFFFFF').opacity(0.85)
+            }.layoutWeight(1).alignItems(HorizontalAlign.Center)
+
+            Column().width(1).height(40).backgroundColor('#FFFFFF4D')
+
+            Column({ space: 4 }) {
               Text(this.rightBig(this.activeCard())).fontSize(36).fontWeight(FontWeight.Bolder)
                 .fontColor('#FFFFFF')
-              Text(this.rightLabel()).fontSize(11).fontColor('#FFFFFF').opacity(0.85)
-            }.width('28%')
-            Column().width(1).height(40).backgroundColor('rgba(255,255,255,0.3)')
-            // 今日训练提示
-            Row({ space: 10 }) {
-              Text(this.todayHintIcon()).fontSize(20).width(40).height(40)
-                .textAlign(TextAlign.Center).borderRadius(13)
-                .backgroundColor('rgba(255,255,255,0.20)')
-                .border({ width: 1, color: 'rgba(255,255,255,0.32)' })
-              Column({ space: 3 }) {
-                Text(this.todayHintTag()).fontSize(10).fontWeight(FontWeight.Bold)
-                  .fontColor('#FFFFFF').opacity(0.85)
-                Text(this.todayHintTitle()).fontSize(15).fontWeight(FontWeight.Bolder)
-                  .fontColor('#FFFFFF').maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.todayHintDesc()).fontSize(11).fontColor('#FFFFFF').opacity(0.85)
-                  .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
-              }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-            }.layoutWeight(1).padding({ left: 12 }).onClick(() => { this.onTodayHintClick(); })
+              Text(this.rightLabel()).fontSize(11.5).fontColor('#FFFFFF').opacity(0.85)
+            }.layoutWeight(1).alignItems(HorizontalAlign.Center)
           }.width('100%')
+
+          Column().width('100%').height(1).backgroundColor('#FFFFFF4D')
+
+          Row({ space: 11 }) {
+            Text(this.todayHintIcon()).fontSize(20).width(40).height(40)
+              .textAlign(TextAlign.Center).borderRadius(13)
+              .backgroundColor('#FFFFFF33')
+              .border({ width: 1, color: '#FFFFFF52' })
+            Column({ space: 2 }) {
+              Text(this.todayHintTag()).fontSize(10).fontWeight(FontWeight.Bold)
+                .fontColor('#FFFFFF').opacity(0.85)
+              Text(this.todayHintTitle()).fontSize(15.5).fontWeight(FontWeight.Bolder)
+                .fontColor('#FFFFFF').maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(this.todayHintDesc()).fontSize(11).fontColor('#FFFFFF').opacity(0.85)
+                .lineHeight(16).maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          }.width('100%').onClick(() => { this.onTodayHintClick(); })
         }
-        .width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
+        .width('100%').padding({ left: 18, right: 18, top: 16, bottom: 16 })
         .backgroundColor('rgba(255,255,255,0.13)')
         .border({ width: 1, color: 'rgba(255,255,255,0.28)' })
         .borderRadius(14)

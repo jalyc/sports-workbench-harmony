@@ -1,39 +1,21 @@
 import { PaletteColors, SPORT_ICON } from '../common/Constants';
-import { fmtKm, fmtNum, fmtDurClock, fmtPace, fmtDateShort, todayIso } from '../common/Format';
+import { fmtNum, fmtDurClock } from '../common/Format';
 import { JsonObj, getStr, getStrArr, getNum, getArr, getObj, getBool } from '../common/JsonUtil';
-import { Dashboard, Activity, EventPlan, SportMeta, WellnessPoint, eventFromJson, wellnessFromJson } from '../data/Models';
+import { Dashboard, Activity, EventPlan, WellnessPoint } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
-import { SectionTitle, KpiCell, StateBox, AuthImage } from '../components/CommonComponents';
-import { BarChartCanvas, ChartPoint, LineChartCanvas } from '../components/charts/Charts';
+import { StateBox } from '../components/CommonComponents';
+import {
+  OvKpiCard, OvKpiParams, OvBestCard, OvBestParams, OvBestCell,
+  OvGearCard, OvGearCardParams, OvGearMetric,
+  OvMonthMetricCard, OvMonthMetricParams, OvLoadChip, OvLoadChipParams,
+  OvWellCard, OvWellSparkParams, OvSectionTitle, OvSectionParams
+} from './OverviewWidgets';
+import {
+  OvYearBarsCanvas, OvBarItem, OvWeekBarsCanvas, OvWeekBarItem,
+  OvLoadChartCanvas, OvLoadPt
+} from './OverviewCharts';
 
-/** 首页 KPI 卡（与网页版 renderKPI 四张卡结构一致） */
-export interface KpiCardItem {
-  icon: string;
-  iconBg: string;
-  trend: string;
-  trendBg: string;
-  trendInk: string;
-  val: string;
-  unit: string;
-  label: string;
-  sub: string;
-}
-
-/** 最佳成绩卡数据格（7 个指标 + 使用装备 = 8 格） */
-export interface BestCell {
-  label: string;
-  value: string;
-}
-
-/** 首页装备缩略卡 */
-export interface GearThumb {
-  id: string;
-  name: string;
-  km: string;
-  imagePath: string;
-}
-
-/** 运动总览：与网页版 view-overview 逐模块对齐（hero + 类型/年份切换 + KPI + 最佳成绩 + 装备 + 月柱状 + 月报 + 负荷 + 最近活动 + 计划 + 健康） */
+/** 与网页版 view-overview 1:1 对齐：模块顺序与显隐由 overview_order/overview_modules 控制 */
 @Component
 export struct OverviewView {
   @Prop c: PaletteColors;
@@ -47,15 +29,25 @@ export struct OverviewView {
 
   @State sportKey: string = 'ALL';
   @State yearIdx: number = 0;
+  @State monthIdx: number = 0;
   @State yearReady: boolean = false;
-  @State showMore: boolean = false;
+  @State gearVersion: number = 0;
   @State dash: Dashboard | undefined = undefined;
-  private heroGradient: Array<[ResourceColor, number]> = [
-    ['#4F46E5', 0], ['#7C3AED', 0.45], ['#A855F7', 1]
-  ];
 
   aboutToAppear(): void {
     this.onVersion();
+    if (DataRepository.getInstance().getGears().length === 0) {
+      void this.reloadGears();
+    }
+  }
+
+  private async reloadGears(): Promise<void> {
+    try {
+      await DataRepository.getInstance().loadGears();
+      this.gearVersion += 1;
+    } catch (_e) {
+      // 装备接口失败时仅隐藏装备模块
+    }
   }
 
   private onVersion(): void {
@@ -77,6 +69,13 @@ export struct OverviewView {
     }
   }
 
+  private asJsonObj(v: Object): JsonObj {
+    if (typeof v === 'object' && !Array.isArray(v)) {
+      return v as JsonObj;
+    }
+    return {} as JsonObj;
+  }
+
   private moduleOrder(): Array<string> {
     const out: Array<string> = getStrArr(this.uiConfig, 'overview_order');
     if (out.length > 0) {
@@ -90,7 +89,12 @@ export struct OverviewView {
     if (mods === undefined || mods === null || typeof mods !== 'object') {
       return true;
     }
-    return getBool(mods as JsonObj, key, true);
+    return getBool(this.asJsonObj(mods), key, true);
+  }
+
+  private fmt1(n: number): string {
+    const v: number = Number.isFinite(n) ? Math.round(n * 10) / 10 : 0;
+    return String(v);
   }
 
   private sportMeta(): JsonObj {
@@ -98,12 +102,19 @@ export struct OverviewView {
     if (d === undefined) {
       return {} as JsonObj;
     }
-    for (let i = 0; i < d.sportList.length; i++) {
-      if (d.sportList[i].key === this.sportKey) {
-        return getObj(d.sportMetaEffective, this.sportKey);
-      }
-    }
     return getObj(d.sportMetaEffective, this.sportKey);
+  }
+
+  private curSportLabel(): string {
+    return getStr(this.sportMeta(), 'label', '运动');
+  }
+
+  private isDist(): boolean {
+    return getBool(this.sportMeta(), 'is_distance', true);
+  }
+
+  private pbKind(): string {
+    return getStr(this.sportMeta(), 'pb_kind', 'pace');
   }
 
   private sportLabel(key: string): string {
@@ -122,31 +133,41 @@ export struct OverviewView {
     return (SPORT_ICON[key] ?? '🏅') + ' ' + getStr(meta, 'label', key);
   }
 
-  private filteredActs(): Array<Activity> {
+  private sportSelectOptions(): Array<SelectOption> {
+    const out: Array<SelectOption> = [];
     const d: Dashboard | undefined = this.dash;
-    if (d === undefined) {
-      return [];
-    }
-    if (this.sportKey === 'ALL') {
-      return d.activities;
-    }
-    const out: Array<Activity> = [];
-    for (let i = 0; i < d.activities.length; i++) {
-      if (d.activities[i].type === this.sportKey || d.activities[i].type.toLowerCase() === this.sportKey.toLowerCase()) {
-        out.push(d.activities[i]);
+    if (d !== undefined) {
+      for (let i = 0; i < d.sportList.length; i++) {
+        const s = d.sportList[i];
+        const o: SelectOption = { value: s.icon + ' ' + s.label };
+        out.push(o);
       }
+    }
+    if (out.length === 0) {
+      const f: SelectOption = { value: '🏟️ 全部运动' };
+      out.push(f);
     }
     return out;
   }
 
-  /** 与网页版 curBucket 一致：当前类型桶，缺省回退 ALL */
+  private sportSelectIdx(): number {
+    const d: Dashboard | undefined = this.dash;
+    if (d !== undefined) {
+      for (let i = 0; i < d.sportList.length; i++) {
+        if (d.sportList[i].key === this.sportKey) {
+          return i;
+        }
+      }
+    }
+    return 0;
+  }
+
   private bucket(): JsonObj {
     const d: Dashboard | undefined = this.dash;
     if (d === undefined) {
       return {} as JsonObj;
     }
-    const key: string = this.sportKey;
-    const hit: Object | undefined = d.bySport[key];
+    const hit: Object | undefined = d.bySport[this.sportKey];
     if (hit !== undefined && hit !== null && typeof hit === 'object') {
       return this.asJsonObj(hit);
     }
@@ -154,10 +175,8 @@ export struct OverviewView {
     return allHit === undefined ? ({} as JsonObj) : this.asJsonObj(allHit);
   }
 
-  /** 与网页版 activeYears 一致：桶级 years，空则顶层 years */
   private activeYears(): Array<JsonObj> {
-    const b: JsonObj = this.bucket();
-    const ys: Array<JsonObj> = getArr(b, 'years');
+    const ys: Array<JsonObj> = getArr(this.bucket(), 'years');
     if (ys.length > 0) {
       return ys;
     }
@@ -166,10 +185,9 @@ export struct OverviewView {
   }
 
   private isAllYears(): boolean {
-    return this.yearIdx === 0;
+    return this.yearIdx <= 0;
   }
 
-  /** 与网页版 allYearsObj 一致：所有年度求和、极值取最大、月份按月份号跨年合并 */
   private allYearsObj(): JsonObj {
     const ys: Array<JsonObj> = this.activeYears();
     let count: number = 0;
@@ -192,17 +210,14 @@ export struct OverviewView {
       const ms: Array<JsonObj> = getArr(y, 'months');
       for (let j = 0; j < ms.length; j++) {
         const m: JsonObj = ms[j];
-        const k: string = String(getNum(m, 'month'));
+        const k: string = String(Math.round(getNum(m, 'month')));
         if (k === '0') {
           continue;
         }
         let t: JsonObj | undefined = monthMap[k];
         if (t === undefined) {
-          t = {
-            'month': getNum(m, 'month'),
-            'label': getStr(m, 'label'),
-            'count': 0, 'dist': 0, 'tss': 0, 'hours': 0
-          } as JsonObj;
+          t = { 'month': getNum(m, 'month'), 'label': getStr(m, 'label'),
+            'count': 0, 'dist': 0, 'tss': 0, 'hours': 0 } as JsonObj;
           monthMap[k] = t;
         }
         t['count'] = getNum(t, 'count') + getNum(m, 'count');
@@ -218,7 +233,6 @@ export struct OverviewView {
       const t: JsonObj = monthMap[keys[i]];
       t['dist'] = Math.round(getNum(t, 'dist') * 10) / 10;
       t['hours'] = Math.round(getNum(t, 'hours') * 10) / 10;
-      t['tss'] = Math.round(getNum(t, 'tss'));
       months.push(t);
       if (getNum(t, 'count') > getNum(topMonth, 'count')) {
         topMonth = t;
@@ -232,11 +246,10 @@ export struct OverviewView {
       'hours': Math.round(hours * 10) / 10, 'tss': Math.round(tss),
       'longest_km': longestKm, 'longest_dur_s': longestDurS, 'max_tss': maxTss,
       'months': months, 'top_month': topMonth,
-      'pb': pb === undefined ? {} as JsonObj : pb
+      'pb': pb === undefined ? ({} as JsonObj) : pb
     } as JsonObj;
   }
 
-  /** 与网页版 curYearObj 一致 */
   private curYearObj(): JsonObj {
     if (this.isAllYears()) {
       return this.allYearsObj();
@@ -268,124 +281,213 @@ export struct OverviewView {
     return out;
   }
 
-  private heroPlan(): EventPlan | undefined {
+  private setYear(idx: number): void {
+    this.yearIdx = idx;
+    this.monthIdx = 0;
+  }
+
+  private yearPrevEnabled(): boolean {
+    return this.yearIdx < this.yearOptions().length - 1;
+  }
+
+  private yearNextEnabled(): boolean {
+    return this.yearIdx > 0;
+  }
+
+  /** 柱状图有效年度（网页 allowAll=false：顶部为全部时回退最新年度） */
+  private barYearObj(): JsonObj {
+    const ys: Array<JsonObj> = this.activeYears();
+    if (this.isAllYears()) {
+      return ys.length > 0 ? ys[0] : this.allYearsObj();
+    }
+    return this.curYearObj();
+  }
+
+  private barYearLabel(): string {
+    return getStr(this.barYearObj(), 'label', '--');
+  }
+
+  private barYearIdx(): number {
+    const ys: Array<JsonObj> = this.activeYears();
+    return this.isAllYears() ? 0 : Math.max(0, this.yearIdx - 1);
+  }
+
+  private shiftBarYear(delta: number): void {
+    const ys: Array<JsonObj> = this.activeYears();
+    const next: number = this.barYearIdx() + delta;
+    if (next >= 0 && next < ys.length) {
+      this.setYear(next + 1);
+    }
+  }
+
+  private barYearPrevEnabled(): boolean {
+    return this.barYearIdx() < this.activeYears().length - 1;
+  }
+
+  private barYearNextEnabled(): boolean {
+    return this.barYearIdx() > 0;
+  }
+
+  /** 月度报告月份列表（按当前年度过滤桶级 months_report） */
+  private monthsOfYear(): Array<JsonObj> {
+    const ms: Array<JsonObj> = getArr(this.bucket(), 'months_report');
     const d: Dashboard | undefined = this.dash;
-    if (d === undefined) {
-      return undefined;
+    const src: Array<JsonObj> = ms.length > 0 ? ms : (d === undefined ? [] : d.monthsReport);
+    const label: string = getStr(this.curYearObj(), 'label');
+    if (this.isAllYears() || label.length === 0) {
+      return src;
     }
-    const today: string = todayIso();
-    for (let i = 0; i < d.events.length; i++) {
-      if (d.events[i].date >= today && d.events[i].category !== 'race') {
-        return d.events[i];
-      }
-    }
-    return undefined;
-  }
-
-  private heroPlanSafe(): EventPlan {
-    const p: EventPlan | undefined = this.heroPlan();
-    return p === undefined ? eventFromJson({} as JsonObj) : p;
-  }
-
-  private monthBars(): Array<ChartPoint> {
-    const y: JsonObj = this.curYearObj();
-    const src: Array<JsonObj> = getArr(y, 'months');
-    const out: Array<ChartPoint> = [];
+    const out: Array<JsonObj> = [];
     for (let i = 0; i < src.length; i++) {
-      out.push({
-        label: getStr(src[i], 'label', String(i + 1)),
-        value: getNum(src[i], 'dist', getNum(src[i], 'km', 0))
-      });
+      if (getStr(src[i], 'label').startsWith(label)) {
+        out.push(src[i]);
+      }
     }
     return out;
   }
 
-  private trendPoints(): Array<ChartPoint> {
+  private curMonthObj(): JsonObj {
+    const ms: Array<JsonObj> = this.monthsOfYear();
+    if (this.monthIdx >= ms.length) {
+      this.monthIdx = 0;
+    }
+    return ms.length > 0 ? ms[this.monthIdx] : ({} as JsonObj);
+  }
+
+  private monthLabel(): string {
+    const lab: string = getStr(this.curMonthObj(), 'label');
+    return lab.length >= 7 ? lab.slice(5, 7) + '月' : '--';
+  }
+
+  private shiftMonth(delta: number): void {
+    const ms: Array<JsonObj> = this.monthsOfYear();
+    const next: number = this.monthIdx + delta;
+    if (next >= 0 && next < ms.length) {
+      this.monthIdx = next;
+    }
+  }
+
+  private monthPrevEnabled(): boolean {
+    return this.monthIdx < this.monthsOfYear().length - 1;
+  }
+
+  private monthNextEnabled(): boolean {
+    return this.monthIdx > 0;
+  }
+
+  /** 近期活动（过滤距离型 0km 幽灵记录 + 按运动类型筛选） */
+  private filteredActs(): Array<Activity> {
     const d: Dashboard | undefined = this.dash;
     if (d === undefined) {
       return [];
     }
-    const out: Array<ChartPoint> = [];
-    const n: number = Math.min(30, d.load.length);
-    for (let i = d.load.length - n; i < d.load.length; i++) {
-      out.push({ label: d.load[i].date, value: d.load[i].ctl, extra: d.load[i].atl });
+    const isDistance: boolean = getBool(this.sportMeta(), 'is_distance', true);
+    const out: Array<Activity> = [];
+    for (let i = 0; i < d.activities.length; i++) {
+      const a: Activity = d.activities[i];
+      if (isDistance && !(a.km > 0)) {
+        continue;
+      }
+      if (this.sportKey === 'ALL' || a.type === this.sportKey
+        || a.type.toLowerCase() === this.sportKey.toLowerCase()) {
+        out.push(a);
+      }
     }
     return out;
   }
 
-  /** 与网页版 renderKPI 完全对齐：4 张卡 + 图标/角标/副指标胶囊 */
-  private kpiItems(): Array<KpiCardItem> {
+  /** KPI 四卡（与网页 renderKPI 一致） */
+  private kpiItems(): Array<OvKpiParams> {
     const y: JsonObj = this.curYearObj();
-    const meta: JsonObj = this.sportMeta();
-    const isDist: boolean = getBool(meta, 'is_distance', false);
-    const sportName: string = getStr(meta, 'label', '运动');
     const lead: string = this.isAllYears() ? '' : (getStr(y, 'label') + ' ');
+    const sportName: string = this.curSportLabel();
     const subj: string = sportName.indexOf('全部') >= 0 ? sportName : (lead + sportName);
-    const loadLabel: string = lead + '训练负荷 TSS';
     const trendWord: string = this.isAllYears() ? '全部' : '年度';
-    const topMonth: JsonObj = getObj(y, 'top_month');
-    const topSub: string = getStr(topMonth, 'label').length > 0
-      ? (getStr(topMonth, 'label') + ' ' + fmtNum(getNum(topMonth, 'count')) + ' 次最多') : '';
-    const sub1: string = isDist
-      ? (getNum(y, 'longest_km') > 0 ? ('单次最长 ' + fmtNum(getNum(y, 'longest_km'), 1) + ' 公里') : '')
-      : (getNum(y, 'max_tss') > 0 ? ('单次最大负荷 ' + fmtNum(getNum(y, 'max_tss'))) : '');
-    const cards: Array<KpiCardItem> = [];
-    if (isDist) {
-      cards.push({
-        icon: '📏', iconBg: '#EEF2FF', trend: trendWord, trendBg: '#E0E7FF', trendInk: '#4338CA',
-        val: fmtNum(getNum(y, 'dist'), 1), unit: 'km', label: subj + '总里程', sub: sub1
+    const topM: JsonObj = getObj(y, 'top_month');
+    const topLabel: string = getStr(topM, 'label');
+    const topSub: string = topLabel.length >= 7
+      ? (topLabel.slice(5, 7) + '月 ' + String(Math.round(getNum(topM, 'count'))) + ' 次最多') : '';
+    const longestKm: number = getNum(y, 'longest_km');
+    const longestDurS: number = getNum(y, 'longest_dur_s');
+    const maxTss: number = getNum(y, 'max_tss');
+    const c: PaletteColors = this.c;
+    const out: Array<OvKpiParams> = [];
+    if (this.isDist()) {
+      out.push({
+        c: c, icon: '📍', iconBg: c.indigoBg, iconInk: c.indigoDeep,
+        trend: trendWord, trendBg: c.indigoSoft, trendInk: c.indigoDeep,
+        value: this.fmt1(getNum(y, 'dist')), unit: 'km', label: subj + '总里程',
+        sub: longestKm > 0 ? ('单次最长 ' + this.fmt1(longestKm) + ' 公里') : '',
+        onClick: () => { this.onOpenReport('year', getStr(y, 'label')); }
       });
     } else {
-      cards.push({
-        icon: '⏱️', iconBg: '#EEF2FF', trend: trendWord, trendBg: '#E0E7FF', trendInk: '#4338CA',
-        val: fmtNum(getNum(y, 'hours'), 1), unit: 'h', label: subj + '总时长', sub: sub1
+      out.push({
+        c: c, icon: '⏱️', iconBg: c.indigoBg, iconInk: c.indigoDeep,
+        trend: trendWord, trendBg: c.indigoSoft, trendInk: c.indigoDeep,
+        value: this.fmt1(getNum(y, 'hours')), unit: 'h', label: subj + '总时长',
+        sub: maxTss > 0 ? ('单次最大负荷 ' + String(Math.round(maxTss))) : '',
+        onClick: () => { this.onOpenReport('year', getStr(y, 'label')); }
       });
     }
-    cards.push({
-      icon: '🏃', iconBg: '#FDF2F8', trend: '活跃', trendBg: '#FCE7F3', trendInk: '#BE185D',
-      val: fmtNum(getNum(y, 'count')), unit: '次', label: subj + '次数', sub: topSub
+    out.push({
+      c: c, icon: '🏃', iconBg: c.pinkBg, iconInk: c.pinkDeep,
+      trend: '活跃', trendBg: c.pinkSoft, trendInk: c.pinkDeep,
+      value: String(Math.round(getNum(y, 'count'))), unit: '次', label: subj + '次数',
+      sub: topSub, onClick: () => { this.onOpenReport('year', getStr(y, 'label')); }
     });
-    cards.push({
-      icon: '⏱️', iconBg: '#ECFEFF', trend: '累计', trendBg: '#CFFAFE', trendInk: '#0E7490',
-      val: fmtNum(getNum(y, 'hours'), 1), unit: '小时', label: '累计运动时长',
-      sub: getNum(y, 'longest_dur_s') > 0 ? ('单次最长 ' + fmtDurClock(getNum(y, 'longest_dur_s'))) : ''
+    out.push({
+      c: c, icon: '⏱️', iconBg: c.cyanBg, iconInk: c.cyanDeep,
+      trend: '累计', trendBg: c.cyanSoft, trendInk: c.cyanDeep,
+      value: String(Math.round(getNum(y, 'hours'))), unit: '小时', label: '累计运动时长',
+      sub: longestDurS > 0 ? ('单次最长 ' + fmtDurClock(longestDurS)) : '',
+      onClick: () => { this.onOpenReport('year', getStr(y, 'label')); }
     });
-    cards.push({
-      icon: '⚡', iconBg: '#FFF7ED', trend: '负荷', trendBg: '#FFEDD5', trendInk: '#C2410C',
-      val: fmtNum(getNum(y, 'tss')), unit: '', label: loadLabel,
-      sub: getNum(y, 'max_tss') > 0 ? ('单次最大负荷 ' + fmtNum(getNum(y, 'max_tss'))) : ''
+    out.push({
+      c: c, icon: '⚡', iconBg: c.orangeBg, iconInk: c.orangeDeep,
+      trend: '负荷', trendBg: c.orangeSoft, trendInk: c.orangeDeep,
+      value: String(Math.round(getNum(y, 'tss'))), unit: '', label: lead + '训练负荷 TSS',
+      sub: maxTss > 0 ? ('单次最大负荷 ' + String(Math.round(maxTss))) : '',
+      onClick: () => { this.onOpenReport('load', getStr(y, 'label')); }
     });
-    const kc: Object | undefined = this.uiConfig['kpi_cards'];
-    if (kc === undefined || kc === null || typeof kc !== 'object' || Array.isArray(kc)) {
-      return cards;
-    }
-    const cfg: JsonObj = kc as JsonObj;
-    const keys: Array<string> = ['primary', 'count', 'hours', 'tss'];
-    const out: Array<KpiCardItem> = [];
-    for (let i = 0; i < cards.length; i++) {
-      const flag: Object | undefined = cfg[keys[i]];
-      if (flag !== false && flag !== 'false') {
-        out.push(cards[i]);
+    const kc: JsonObj = getObj(this.uiConfig, 'kpi_cards');
+    if (Object.keys(kc).length > 0) {
+      const flags: Array<boolean> = [getBool(kc, 'primary', true), getBool(kc, 'count', true),
+        getBool(kc, 'hours', true), getBool(kc, 'tss', true)];
+      const filtered: Array<OvKpiParams> = [];
+      for (let i = 0; i < out.length; i++) {
+        if (flags[i]) {
+          filtered.push(out[i]);
+        }
       }
+      return filtered.length > 0 ? filtered : out;
     }
-    return out.length > 0 ? out : cards;
+    return out;
   }
 
-  /** 与网页版 renderBestCard 一致：桶级 pb.best 而非遍历规则对象 */
-  private pbObj(): JsonObj {
+  /** 与网页 renderBestCard 一致：桶级 / 年度级 pb.best */
+  private bestPbObj(): JsonObj {
     const b: JsonObj = this.bucket();
     const y: JsonObj = this.curYearObj();
-    const yPb: Object | undefined = y['pb'];
-    const bPb: Object | undefined = b['pb'];
-    let pick: Object | undefined = this.isAllYears() ? bPb : (yPb !== undefined && yPb !== null ? yPb : bPb);
-    if (pick === undefined || pick === null || typeof pick !== 'object') {
-      pick = bPb;
+    if (!this.isAllYears()) {
+      const yp: JsonObj = getObj(y, 'pb');
+      if (Object.keys(yp).length > 0) {
+        return yp;
+      }
+      const ys: Array<JsonObj> = getArr(b, 'years');
+      for (let i = 0; i < ys.length; i++) {
+        if (getStr(ys[i], 'label') === getStr(y, 'label')) {
+          const hit: JsonObj = getObj(ys[i], 'pb');
+          if (Object.keys(hit).length > 0) {
+            return hit;
+          }
+        }
+      }
     }
-    return pick === undefined || pick === null ? ({} as JsonObj) : this.asJsonObj(pick);
+    return getObj(b, 'pb');
   }
 
   private bestObj(): JsonObj {
-    return getObj(this.pbObj(), 'best');
+    return getObj(this.bestPbObj(), 'best');
   }
 
   private bestTitle(): string {
@@ -393,246 +495,830 @@ export struct OverviewView {
   }
 
   private bestSub(): string {
-    const meta: JsonObj = this.sportMeta();
-    const pbObj: JsonObj = this.pbObj();
-    let primary: string = getStr(pbObj, 'primary');
-    if (primary.length === 0) {
-      const kind: string = getStr(meta, 'pb_kind', 'pace');
-      primary = kind === 'tss' ? '最大负荷' : (kind === 'speed' ? '最快速度' : (kind === 'km' ? '最长距离' : '最快配速'));
-    }
-    const label: string = primary === '最大负荷' ? '最大负荷'
-      : (primary === '最快速度' ? '最快速度'
-        : (primary === '最长距离' ? '最长距离'
-          : (primary === '最长时长' ? '最长时长'
-            : (primary === '最多爬升' ? '最多爬升' : '最快配速'))));
-    return this.isAllYears() ? ('全部历史 · ' + label) : (getStr(this.curYearObj(), 'label') + ' 赛季 · ' + label);
+    const primary: string = getStr(this.bestPbObj(), 'primary');
+    const labels: Record<string, string> = {
+      'pace': '最快配速', 'speed': '最快速度', 'km': '最长距离',
+      'min': '最长时长', 'tss': '最大负荷', 'elev': '最多爬升',
+      '最快配速': '最快配速', '最快速度': '最快速度', '最长距离': '最长距离',
+      '最长时长': '最长时长', '最大负荷': '最大负荷', '最多爬升': '最多爬升'
+    };
+    const metric: string = labels[primary] ?? '最好成绩';
+    return this.isAllYears() ? ('全部历史 · ' + metric) : (getStr(this.curYearObj(), 'label') + ' 赛季 · ' + metric);
   }
 
-  private dashOrEmpty(): string {
-    return '--';
-  }
-
-  private bestCells(): Array<BestCell> {
+  private bestCells(): Array<OvBestCell> {
     const best: JsonObj = this.bestObj();
-    const meta: JsonObj = this.sportMeta();
-    const pbKind: string = getStr(meta, 'pb_kind', 'pace');
-    const isDist: boolean = getBool(meta, 'is_distance', false);
-    const sn: string = getStr(meta, 'label', '运动');
-    const out: Array<BestCell> = [];
-    if (getStr(best, 'id').length > 0) {
-      const dur: string = getNum(best, 'dur_s') > 0
-        ? fmtDurClock(getNum(best, 'dur_s'))
-        : (getNum(best, 'min') > 0
-          ? (String(Math.floor(getNum(best, 'min') / 60)) + 'h' + String(Math.floor(getNum(best, 'min')) % 60) + 'm')
-          : this.dashOrEmpty());
-      const speed: string = (getNum(best, 'km') > 0 && getNum(best, 'min') > 0)
-        ? fmtNum(getNum(best, 'km') * 60 / getNum(best, 'min'), 1) : this.dashOrEmpty();
-      if (pbKind === 'tss' && !isDist) {
-        out.push({ label: '📅 运动时间', value: fmtDateShort(getStr(best, 'date')) });
-        out.push({ label: '⏱️ 运动时长', value: dur });
-        out.push({ label: '⚡ 训练负荷', value: this.valOrDefault(getNum(best, 'tss'), ' TSS') });
-        out.push({ label: '❤️ 平均心率', value: this.valOrDefault(getNum(best, 'hr'), ' bpm') });
-        out.push({ label: '🔥 消耗', value: this.valOrDefault(getNum(best, 'cal'), ' kcal') });
-        out.push({ label: '💓 最大心率', value: this.valOrDefault(getNum(best, 'max_hr'), ' bpm') });
-      } else {
-        if (this.sportKey === 'ALL' && getStr(best, 'type').length > 0) {
-          out.push({ label: '🏅 运动类型', value: getStr(best, 'type') });
-        }
-        out.push({ label: '📅 运动时间', value: fmtDateShort(getStr(best, 'date')) });
-        out.push({ label: '📏 ' + sn + '距离', value: this.valOrDefault(getNum(best, 'km'), ' km') });
-        if (pbKind === 'speed') {
-          out.push({ label: '🚴 平均速度', value: speed + ' km/h' });
-        } else {
-          out.push({ label: '⌚ 平均配速', value: this.paceText(getNum(best, 'pace')) + ' /km' });
-        }
-        out.push({ label: '❤️ 平均心率', value: this.valOrDefault(getNum(best, 'hr'), ' bpm') });
-        if (pbKind !== 'speed') {
-          out.push({ label: '👣 平均步频', value: this.valOrDefault(getNum(best, 'cadence'), ' spm') });
-          out.push({ label: '📐 平均步幅', value: this.valOrDefault(getNum(best, 'stride'), ' m') });
-        }
-        out.push({ label: '⏱️ 运动时长', value: dur });
-      }
-      const target: number = getNum(this.uiConfig, 'pb_cell_count', 8);
-      const maxData: number = target > 2 ? target - 1 : 7;
-      const extras: Array<BestCell> = pbKind === 'speed'
-        ? [
-          { label: '⚡ 训练负荷', value: this.valOrDefault(getNum(best, 'tss'), ' TSS') },
-          { label: '🔥 消耗', value: this.valOrDefault(getNum(best, 'cal'), ' kcal') },
-          { label: '📊 强度系数', value: this.valOrDefault(getNum(best, 'intensity'), '') },
-          { label: '💓 最大心率', value: this.valOrDefault(getNum(best, 'max_hr'), ' bpm') }
-        ]
-        : [
-          { label: '📊 强度系数', value: this.valOrDefault(getNum(best, 'intensity'), '') },
-          { label: '⚡ 训练负荷', value: this.valOrDefault(getNum(best, 'tss'), ' TSS') },
-          { label: '🔥 消耗', value: this.valOrDefault(getNum(best, 'cal'), ' kcal') },
-          { label: '💓 最大心率', value: this.valOrDefault(getNum(best, 'max_hr'), ' bpm') }
-        ];
-      for (let i = 0; i < extras.length && out.length < maxData; i++) {
-        let dup: boolean = false;
-        for (let j = 0; j < out.length; j++) {
-          if (out[j].label.indexOf(extras[i].label.slice(2)) >= 0) {
-            dup = true;
-          }
-        }
-        if (!dup) {
-          out.push(extras[i]);
-        }
-      }
-      const gearName: string = getStr(best, 'gear_name');
-      out.push({ label: '👟 使用装备', value: gearName.length > 0
-        ? (getStr(best, 'gear_short').length > 0 ? getStr(best, 'gear_short') : gearName) : '未指定' });
+    const out: Array<OvBestCell> = [];
+    if (getStr(best, 'id').length === 0) {
+      return out;
+    }
+    const date: string = getStr(best, 'date', '--');
+    const durS: number = getNum(best, 'dur_s');
+    const min: number = getNum(best, 'min');
+    const dur: string = durS > 0
+      ? fmtDurClock(durS)
+      : (min > 0
+        ? (String(Math.floor(min / 60)) + 'h' + String(Math.floor(min) % 60).padStart(2, '0') + 'm')
+        : '--');
+    const km: number = getNum(best, 'km');
+    const speed: string = (km > 0 && min > 0) ? fmtNum(km * 60 / min, 1) : '--';
+    const kind: string = this.pbKind();
+    const sn: string = this.curSportLabel();
+    const cells: Array<OvBestCell> = [];
+    cells.push({ label: '📅 运动时间', value: date.length >= 10 ? date.slice(5) : date });
+    if (this.sportKey === 'ALL' && getStr(best, 'type').length > 0) {
+      cells.push({ label: '🏅 运动类型', value: getStr(best, 'type') });
+    }
+    if (kind === 'tss' && !this.isDist()) {
+      cells.push({ label: '⏱️ 运动时长', value: dur });
+      cells.push({ label: '⚡ 训练负荷', value: getStr(best, 'tss', '--') + ' TSS' });
+      cells.push({ label: '❤️ 平均心率', value: getStr(best, 'hr', '--') + ' bpm' });
+      cells.push({ label: '🔥 消耗', value: getStr(best, 'cal', '--') + ' kcal' });
+      cells.push({ label: '💓 最大心率', value: getStr(best, 'max_hr', '--') + ' bpm' });
     } else {
-      out.push({ label: '暂无 PB 数据', value: '--' });
+      cells.push({ label: '📏 ' + sn + '距离', value: this.fmt1(km) + ' km' });
+      if (kind === 'speed') {
+        cells.push({ label: '🚴 平均速度', value: speed + ' km/h' });
+      } else {
+        cells.push({ label: '⏱ 平均配速', value: getStr(best, 'pace', '--') + ' /km' });
+      }
+      cells.push({ label: '❤️ 平均心率', value: getStr(best, 'hr', '--') + ' bpm' });
+      if (kind !== 'speed') {
+        cells.push({ label: '👣 平均步频', value: getStr(best, 'cadence', '--') + ' spm' });
+        cells.push({ label: '📐 平均步幅', value: fmtNum(getNum(best, 'stride'), 1) + ' m' });
+      }
+      cells.push({ label: '⏱️ 运动时长', value: dur });
+    }
+    const extraPool: Array<Array<string>> = [
+      ['📊 强度系数', getStr(best, 'intensity', '--'), '强度系数'],
+      ['⚡ 训练负荷', getStr(best, 'tss', '--') + ' TSS', '训练负荷'],
+      ['🔥 消耗', getStr(best, 'cal', '--') + ' kcal', '消耗'],
+      ['💓 最大心率', getStr(best, 'max_hr', '--') + ' bpm', '最大心率']
+    ];
+    const target: number = Math.max(2, Math.min(8, Math.round(getNum(this.uiConfig, 'pb_cell_count', 8))));
+    for (let i = 0; i < extraPool.length; i++) {
+      if (cells.length >= target - 1) {
+        break;
+      }
+      let exists: boolean = false;
+      for (let j = 0; j < cells.length; j++) {
+        if (cells[j].label.indexOf(extraPool[i][2]) >= 0) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) {
+        cells.push({ label: extraPool[i][0], value: extraPool[i][1] });
+      }
+    }
+    const gname: string = getStr(best, 'gear_name');
+    const gshort: string = getStr(best, 'gear_short');
+    out.push({
+      label: '👟 使用装备',
+      value: gshort.length > 0 ? gshort : (gname.length > 0 ? gname : '未指定')
+    });
+    return out;
+  }
+
+  /** 装备迷你卡（对应网页 loadOverviewGear：奇数时第 1 张宽卡，冠军标👑） */
+  private gearCards(): Array<OvGearCardParams> {
+    const list: Array<JsonObj> = DataRepository.getInstance().getGears();
+    const out: Array<OvGearCardParams> = [];
+    if (list.length === 0) {
+      return out;
+    }
+    const cnt: number = Math.max(1, Math.min(6, Math.round(getNum(this.uiConfig, 'overview_gear_count', 3))));
+    const shown: Array<JsonObj> = list.slice(0, cnt);
+    const wideFirst: boolean = shown.length % 2 === 1;
+    const c: PaletteColors = this.c;
+    for (let i = 0; i < shown.length; i++) {
+      const g: JsonObj = shown[i];
+      const gid: string = getStr(g, 'id');
+      const champion: boolean = i === 0 && getStr(g, 'fastest_pace', '--') !== '--';
+      const rankText: string = champion ? '👑' : String(i + 1);
+      const rankBg: string = champion ? '#FCD34D'
+        : (i === 1 ? '#E2E8F0' : (i === 2 ? '#FED7AA' : c.card));
+      const rankInk: string = champion ? '#7C4A03'
+        : (i === 1 ? '#475569' : (i === 2 ? '#7C2D12' : c.ink2));
+      const metrics: Array<OvGearMetric> = [
+        { value: String(Math.round(getNum(g, 'session_count'))), label: '场次' },
+        { value: String(Math.round(getNum(g, 'race_count'))), label: '赛事' },
+        { value: this.fmt1(getNum(g, 'km')), label: '里程 km' },
+        { value: this.fmt1(getNum(g, 'hours')), label: '时长 h' }
+      ];
+      const fkm: string = getStr(g, 'fastest_km');
+      const fp: string = getStr(g, 'fastest_pace');
+      const p: OvGearCardParams = {
+        c: c, name: getStr(g, 'name', '未指定装备'), alias: getStr(g, 'alias'),
+        dateText: getBool(g, 'retired')
+          ? ('退役 ' + getStr(g, 'retired_date'))
+          : ('始于 ' + getStr(g, 'purchased', '--')),
+        rankText: rankText, rankBg: rankBg, rankInk: rankInk,
+        champion: champion, wide: wideFirst && i === 0,
+        imagePath: getBool(g, 'has_image') ? ('/api/gear/image/' + gid) : '',
+        metrics: metrics, fastDist: fkm.length > 0 ? (fkm + 'km') : '',
+        fastTime: fp,
+        onClick: () => { this.onOpenGear(gid); }
+      };
+      out.push(p);
     }
     return out;
   }
 
-  private valOrDefault(v: number, unit: string): string {
-    if (!Number.isFinite(v) || v <= 0) {
-      return this.dashOrEmpty();
-    }
-    return fmtNum(v, unit === ' m' ? 1 : 0) + unit;
-  }
-
-  private paceText(v: number): string {
-    if (!Number.isFinite(v) || v <= 0) {
-      return this.dashOrEmpty();
-    }
-    return fmtPace(v);
-  }
-
-  private gearThumbs(): Array<GearThumb> {
-    const gears: Array<JsonObj> = DataRepository.getInstance().getGears();
-    const out: Array<GearThumb> = [];
-    for (let i = 0; i < gears.length && out.length < 6; i++) {
-      const g: JsonObj = gears[i];
-      if (getBool(g, 'retired')) {
-        continue;
+  /** 每月里程柱图（对应网页 renderYear） */
+  private yearBars(): Array<OvBarItem> {
+    const y: JsonObj = this.barYearObj();
+    const ms: Array<JsonObj> = getArr(y, 'months');
+    const distMode: boolean = this.isDist();
+    const out: Array<OvBarItem> = [];
+    let topV: number = -1;
+    const vals: Array<number> = [];
+    for (let i = 0; i < ms.length; i++) {
+      const v: number = distMode ? getNum(ms[i], 'dist') : getNum(ms[i], 'count');
+      vals.push(v);
+      if (v > topV) {
+        topV = v;
       }
-      const id: string = getStr(g, 'id');
+    }
+    const now: Date = new Date();
+    const curYearStr: string = String(now.getFullYear());
+    const curMon: number = now.getMonth() + 1;
+    for (let i = 0; i < ms.length; i++) {
+      const m: JsonObj = ms[i];
+      const mon: number = Math.round(getNum(m, 'month'));
+      const item: OvBarItem = {
+        label: String(mon) + '月', value: Math.round(vals[i] * 10) / 10,
+        current: getStr(y, 'label') === curYearStr && mon === curMon,
+        top: vals[i] > 0 && vals[i] === topV
+      };
+      out.push(item);
+    }
+    return out;
+  }
+
+  private barsTitle(): string {
+    return this.isDist() ? '📊 每月里程' : '📊 每月运动次数';
+  }
+
+  private barsSub(): string {
+    return this.isDist() ? '月度里程分布' : '月度运动次数分布';
+  }
+
+  private barsLegend(): string {
+    return this.isDist() ? '月度里程 (km)' : '月度运动次数 (次)';
+  }
+
+  /** 月度 8 卡（对应网页 renderMonth） */
+  private monthMetrics(): Array<OvMonthMetricParams> {
+    const m: JsonObj = this.curMonthObj();
+    const c: PaletteColors = this.c;
+    const out: Array<OvMonthMetricParams> = [];
+    if (Object.keys(m).length === 0) {
+      return out;
+    }
+    const sn: string = this.curSportLabel();
+    const kmGear: JsonObj = getObj(m, 'top_km_gear');
+    const paceGear: JsonObj = getObj(m, 'top_pace_gear');
+    const gearName = (g: JsonObj): string => {
+      const s: string = getStr(g, 'alias');
+      return s.length > 0 ? s : getStr(g, 'name');
+    };
+    const items: Array<OvMonthMetricParams> = [];
+    if (this.isDist()) {
+      items.push({
+        c: c, icon: '🏃', iconBg: c.indigoBg, title: sn + '次数',
+        value: String(Math.round(getNum(m, 'count'))) + ' 次', gearName: '', gearInk: c.orange,
+        onClick: () => { this.onOpenReport('month', getStr(m, 'label')); }
+      });
+      items.push({
+        c: c, icon: '📏', iconBg: c.violetBg, title: '月度' + sn + '里程',
+        value: this.fmt1(getNum(m, 'dist')) + ' km', gearName: '', gearInk: c.orange,
+        onClick: () => { this.onOpenReport('month', getStr(m, 'label')); }
+      });
+      items.push({
+        c: c, icon: '🥾', iconBg: c.greenSoft, title: '最长单次',
+        value: this.fmt1(getNum(m, 'longest')) + ' km', gearName: '', gearInk: c.orange,
+        onClick: () => { this.onOpenReport('month', getStr(m, 'label')); }
+      });
+      items.push({
+        c: c, icon: '⏱️', iconBg: c.cyanBg,
+        title: this.pbKind() === 'speed' ? '平均速度' : '平均配速',
+        value: this.pbKind() === 'speed'
+          ? (getStr(m, 'avg_speed', '--') + ' km/h')
+          : (getStr(m, 'avg_pace', '--') + ' /km'),
+        gearName: '', gearInk: c.orange, onClick: () => {}
+      });
+      items.push({
+        c: c, icon: '❤️', iconBg: c.redSoft, title: '平均心率',
+        value: getStr(m, 'avg_hr', '--') + ' bpm', gearName: '', gearInk: c.orange,
+        onClick: () => {}
+      });
+      items.push({
+        c: c, icon: '⚡', iconBg: c.orangeBg, title: '训练负荷',
+        value: String(Math.round(getNum(m, 'tss'))) + ' TSS', gearName: '', gearInk: c.orange,
+        onClick: () => { this.onOpenReport('load', getStr(m, 'label')); }
+      });
+      items.push({
+        c: c, icon: '🥇', iconBg: c.orangeBg, title: '本月里程最多',
+        value: this.fmt1(getNum(kmGear, 'km')) + ' km', gearName: gearName(kmGear), gearInk: c.orange,
+        onClick: () => { this.onOpenGear(getStr(kmGear, 'id')); }
+      });
+      items.push({
+        c: c, icon: '🚀', iconBg: c.redSoft,
+        title: this.pbKind() === 'speed' ? '本月速度最快' : '本月配速最快',
+        value: this.pbKind() === 'speed'
+          ? (getStr(paceGear, 'speed', '--') + ' km/h')
+          : (getStr(paceGear, 'pace', '--') + ' /km'),
+        gearName: gearName(paceGear), gearInk: c.orange,
+        onClick: () => { this.onOpenGear(getStr(paceGear, 'id')); }
+      });
+    } else {
+      items.push({
+        c: c, icon: '🏃', iconBg: c.indigoBg, title: sn + '次数',
+        value: String(Math.round(getNum(m, 'count'))) + ' 次', gearName: '', gearInk: c.orange,
+        onClick: () => { this.onOpenReport('month', getStr(m, 'label')); }
+      });
+      items.push({
+        c: c, icon: '⏱️', iconBg: c.violetBg, title: '累计时长',
+        value: this.fmt1(getNum(m, 'hours')) + ' h', gearName: '', gearInk: c.orange,
+        onClick: () => { this.onOpenReport('month', getStr(m, 'label')); }
+      });
+      items.push({
+        c: c, icon: '⚡', iconBg: c.greenSoft, title: '训练负荷',
+        value: String(Math.round(getNum(m, 'tss'))) + ' TSS', gearName: '', gearInk: c.orange,
+        onClick: () => { this.onOpenReport('load', getStr(m, 'label')); }
+      });
+      items.push({
+        c: c, icon: '❤️', iconBg: c.redSoft, title: '平均心率',
+        value: getStr(m, 'avg_hr', '--') + ' bpm', gearName: '', gearInk: c.orange,
+        onClick: () => {}
+      });
+    }
+    for (let i = 0; i < items.length; i++) {
+      out.push(items[i]);
+    }
+    return out;
+  }
+
+  private weekBars(): Array<OvWeekBarItem> {
+    const m: JsonObj = this.curMonthObj();
+    const ws: Array<JsonObj> = getArr(m, 'weeks');
+    const out: Array<OvWeekBarItem> = [];
+    let topV: number = -1;
+    const vals: Array<number> = [];
+    for (let i = 0; i < ws.length; i++) {
+      const v: number = this.isDist() ? getNum(ws[i], 'dist') : getNum(ws[i], 'count');
+      vals.push(v);
+      if (v > topV) {
+        topV = v;
+      }
+    }
+    for (let i = 0; i < ws.length; i++) {
       out.push({
-        id: id,
-        name: getStr(g, 'alias').length > 0 ? getStr(g, 'alias') : getStr(g, 'name'),
-        km: fmtKm(getNum(g, 'km'), 0) + ' km',
-        imagePath: getBool(g, 'has_image') ? ('/api/gear/image/' + encodeURIComponent(id)) : ''
+        label: getStr(ws[i], 'label', '第' + String(i + 1) + '周'),
+        value: Math.round(vals[i] * 10) / 10,
+        top: vals[i] > 0 && vals[i] === topV
       });
     }
     return out;
   }
 
-  private monthReports(): Array<JsonObj> {
-    const b: JsonObj = this.bucket();
-    const ms: Array<JsonObj> = getArr(b, 'months_report');
+  private weekTitle(): string {
+    return this.isDist() ? '每周里程' : '每周运动次数';
+  }
+
+  /** 训练状态曲线 + 三卡 + 状态条 */
+  private loadPoints(): Array<OvLoadPt> {
     const d: Dashboard | undefined = this.dash;
-    const src: Array<JsonObj> = ms.length > 0 ? ms : (d === undefined ? [] : d.monthsReport);
-    if (src.length <= 3) {
-      return src;
+    if (d === undefined || d.load.length === 0) {
+      return [];
     }
-    const out: Array<JsonObj> = [];
-    for (let i = src.length - 3; i < src.length; i++) {
-      out.push(src[i]);
+    const all: Array<OvLoadPt> = [];
+    for (let i = 0; i < d.load.length; i++) {
+      const p = d.load[i];
+      all.push({ date: p.date, ctl: p.ctl, atl: p.atl, tsb: p.tsb });
+    }
+    const lastDate: string = all[all.length - 1].date;
+    const startMs: number = Date.parse(lastDate + 'T00:00:00Z') - 29 * 86400000;
+    const out: Array<OvLoadPt> = [];
+    for (let i = 0; i < all.length; i++) {
+      const ms: number = Date.parse(all[i].date + 'T00:00:00Z');
+      if (!Number.isNaN(ms) && ms >= startMs) {
+        out.push(all[i]);
+      }
+    }
+    return out.length >= 2 ? out : all.slice(-30);
+  }
+
+  private loadDateText(): string {
+    const pts: Array<OvLoadPt> = this.loadPoints();
+    return pts.length > 0 ? ('截至 ' + pts[pts.length - 1].date) : 'CTL / ATL / TSB';
+  }
+
+  private loadChips(): Array<OvLoadChipParams> {
+    const pts: Array<OvLoadPt> = this.loadPoints();
+    const last: OvLoadPt = pts.length > 0 ? pts[pts.length - 1]
+      : { date: '', ctl: 0, atl: 0, tsb: 0 };
+    return [
+      { c: this.c, dot: '#6366F1', label: 'CTL 体能', value: this.fmt1(last.ctl) },
+      { c: this.c, dot: '#F59E0B', label: 'ATL 疲劳', value: this.fmt1(last.atl) },
+      { c: this.c, dot: '#10B981', label: 'TSB 状态', value: this.fmt1(last.tsb) }
+    ];
+  }
+
+  private statusText(): string {
+    const pts: Array<OvLoadPt> = this.loadPoints();
+    if (pts.length === 0) {
+      return '暂无训练状态数据';
+    }
+    const tsb: number = pts[pts.length - 1].tsb;
+    if (tsb > 15) {
+      return '😴 身体已充分恢复，适合安排质量课或比赛。';
+    }
+    if (tsb > -10) {
+      return '✅ 状态良好，疲劳可控，可维持当前节奏。';
+    }
+    if (tsb > -30) {
+      return '⚠️ 疲劳积累中（TSB ' + this.fmt1(tsb) + '），建议降强度、多恢复。';
+    }
+    return '🔴 过度疲劳风险（TSB ' + this.fmt1(tsb) + '），务必休息恢复。';
+  }
+
+  private statusBg(): string {
+    const pts: Array<OvLoadPt> = this.loadPoints();
+    return pts.length > 0 && pts[pts.length - 1].tsb > -10 ? '#ECFDF5' : '#FEF2F2';
+  }
+
+  private statusInk(): string {
+    const pts: Array<OvLoadPt> = this.loadPoints();
+    return pts.length > 0 && pts[pts.length - 1].tsb > -10 ? '#059669' : '#DC2626';
+  }
+
+  private actBadgeColors(a: Activity): Array<[ResourceColor, number]> {
+    if (a.tss > 100) {
+      return [[this.c.violet, 0], [this.c.pink, 1]];
+    }
+    if (a.tss > 60) {
+      return [[this.c.indigo, 0], [this.c.indigoLt, 1]];
+    }
+    return [[this.c.cyan, 0], [this.c.cyanLt, 1]];
+  }
+
+  private typeTagBg(tss: number): string {
+    return tss > 100 ? this.c.redSoft : (tss > 60 ? this.c.violetSoft : this.c.cyanSoft);
+  }
+
+  private typeTagInk(tss: number): string {
+    return tss > 100 ? this.c.red : (tss > 60 ? this.c.violet : this.c.cyan);
+  }
+
+  private recentActs(): Array<Activity> {
+    const rc: number = Math.max(1, Math.round(getNum(this.uiConfig, 'recent_count', 7)));
+    return this.filteredActs().slice(0, rc);
+  }
+
+  private recentHint(): string {
+    return '最近 ' + this.recentActs().length + ' 次'
+      + (this.sportKey === 'ALL' ? '' : this.curSportLabel()) + ' · 点击看分段/心率区间';
+  }
+
+  /** 赛前训练计划时间线（对应网页 renderPlan，固定窗口 11/23–12/06） */
+  private planEvents(): Array<EventPlan> {
+    const d: Dashboard | undefined = this.dash;
+    if (d === undefined) {
+      return [];
+    }
+    const out: Array<EventPlan> = [];
+    for (let i = 0; i < d.events.length; i++) {
+      const e: EventPlan = d.events[i];
+      if (e.date >= '2026-11-23' && e.date <= '2026-12-06') {
+        out.push(e);
+      }
     }
     return out;
   }
 
-  private wellnessSafe(): WellnessPoint {
-    const w: WellnessPoint | undefined = this.lastWellness();
-    return w === undefined ? wellnessFromJson({} as JsonObj) : w;
-  }
-
-  /** 网页版 .sport-switch + .year-switch：内嵌在「数据总览」标题行右侧 */
-  @Builder
-  SportYearControls() {
-    Row({ space: 6 }) {
-      Select(this.sportSelectOptions())
-        .selected(this.sportSelectIdx())
-        .value(this.sportLabel(this.sportKey))
-        .onSelect((idx: number, _v: string) => {
-          const d: Dashboard | undefined = this.dash;
-          if (d !== undefined && idx >= 0 && idx < d.sportList.length) {
-            this.sportKey = d.sportList[idx].key;
-            this.yearIdx = getStr(this.uiConfig, 'default_year_mode', 'latest') === 'all' ? 0 : 1;
-          }
-        })
-        .backgroundColor(this.c.indigoSoft)
-        .fontColor(this.c.indigo)
-        .height(30)
-        .width(112)
-      Row({ space: 2 }) {
-        Text('‹').fontSize(14).fontColor(this.c.indigo).width(20).height(28).textAlign(TextAlign.Center)
-          .onClick(() => { if (this.yearIdx > 0) { this.yearIdx--; } })
-        Text(this.yearOptions()[this.yearIdx] ?? '全部').fontSize(12).fontWeight(FontWeight.Bold)
-          .fontColor(this.c.indigo).padding({ left: 4, right: 4 })
-        Text('›').fontSize(14).fontColor(this.c.indigo).width(20).height(28).textAlign(TextAlign.Center)
-          .onClick(() => { if (this.yearIdx < this.yearOptions().length - 1) { this.yearIdx++; } })
-      }.backgroundColor(this.c.indigoSoft).borderRadius(99).height(30)
+  private planIcon(e: EventPlan): string {
+    if (e.category.indexOf('RACE') >= 0) {
+      return '🏁';
     }
+    if (e.category === 'NOTE') {
+      return '🛌';
+    }
+    if (e.name.indexOf('长距离') >= 0) {
+      return '🛤️';
+    }
+    return '🏃';
   }
 
-  private sportSelectOptions(): Array<SelectOption> {
-    const out: Array<SelectOption> = [];
+  private planWeekday(date: string): string {
+    const names: Array<string> = ['日', '一', '二', '三', '四', '五', '六'];
+    const ms: number = Date.parse(date + 'T00:00:00');
+    if (Number.isNaN(ms)) {
+      return '';
+    }
+    return names[new Date(ms).getDay()];
+  }
+
+  /** 身体状态（对应网页 renderWellness） */
+  private wellItems(): Array<OvWellSparkParams> {
     const d: Dashboard | undefined = this.dash;
-    if (d !== undefined && d.sportList.length > 0) {
-      for (let i = 0; i < d.sportList.length; i++) {
-        const s: SportMeta = d.sportList[i];
-        const opt: SelectOption = { value: s.icon + ' ' + s.label };
-        out.push(opt);
+    const out: Array<OvWellSparkParams> = [];
+    if (d === undefined) {
+      return out;
+    }
+    const w: Array<WellnessPoint> = [];
+    for (let i = 0; i < d.wellness.length; i++) {
+      const p: WellnessPoint = d.wellness[i];
+      if ((p.rhr !== undefined && p.rhr > 0) || (p.steps !== undefined && p.steps > 0)) {
+        w.push(p);
       }
-    } else {
-      const first: SelectOption = { value: '🏟️ 全部运动' };
-      out.push(first);
+    }
+    if (w.length === 0) {
+      return out;
+    }
+    const last: WellnessPoint = w[w.length - 1];
+    let lastWt: WellnessPoint | undefined = undefined;
+    for (let i = w.length - 1; i >= 0; i--) {
+      if (w[i].weight !== undefined && w[i].weight !== null) {
+        lastWt = w[i];
+        break;
+      }
+    }
+    const vr: Array<number> = [];
+    const vs: Array<number> = [];
+    for (let i = 0; i < w.length; i++) {
+      if (w[i].rhr !== undefined && w[i].rhr !== null) {
+        vr.push(w[i].rhr ?? 0);
+      }
+      vs.push(w[i].steps ?? 0);
+    }
+    const avgRhr: number = vr.length > 0
+      ? Math.round(vr.reduce((a: number, b: number) => a + b, 0) / vr.length) : 0;
+    out.push({
+      c: this.c, icon: '❤️', label: '静息心率', value: String(avgRhr) + ' bpm',
+      bars: this.sparkBars(vr.slice(-10)), note: '', barColor: '#0596698C'
+    });
+    out.push({
+      c: this.c, icon: '👣', label: last.date === todayStr() ? '今日步数' : ('步数 · ' + last.date.slice(5)),
+      value: (last.steps ?? 0).toLocaleString() + ' 步',
+      bars: this.sparkBars(vs.slice(-10)), note: '', barColor: '#0596698C'
+    });
+    out.push({
+      c: this.c, icon: '⚖️', label: '当前体重',
+      value: lastWt !== undefined ? fmtNum(lastWt.weight ?? 0, 2) + ' kg' : '-- kg',
+      bars: [], note: '最近记录 ' + (lastWt !== undefined ? lastWt.date : (last.date || '--')),
+      barColor: '#0596698C'
+    });
+    return out;
+  }
+
+  private sparkBars(vals: Array<number>): Array<number> {
+    const out: Array<number> = [];
+    let mx: number = 1;
+    for (let i = 0; i < vals.length; i++) {
+      if (vals[i] > mx) {
+        mx = vals[i];
+      }
+    }
+    for (let i = 0; i < vals.length; i++) {
+      out.push(Math.max(2, Math.round(vals[i] / mx * 30)));
     }
     return out;
   }
 
-  private sportSelectIdx(): number {
+  private wellNote(): string {
+    const pts: Array<OvLoadPt> = this.loadPoints();
+    const tsb: string = pts.length > 0 ? this.fmt1(pts[pts.length - 1].tsb) : '--';
+    return 'ℹ️ 静息心率在大强度训练次日明显升高，休息日回落至基线。当前 '
+      + tsb + ' 的 TSB，注意恢复。可在「健康数据」页写回体重/睡眠等。';
+  }
+
+  private footerText(): string {
     const d: Dashboard | undefined = this.dash;
-    if (d !== undefined) {
-      for (let i = 0; i < d.sportList.length; i++) {
-        if (d.sportList[i].key === this.sportKey) {
-          return i;
-        }
-      }
-    }
-    return 0;
+    return '数据更新于 ' + (d === undefined ? '--' : getStr(d, 'generated', '--')) + ' · 双向同步 intervals.icu';
   }
 
   @Builder
-  CardKpi(p: KpiCardItem) {
-    Column({ space: 6 }) {
-      Row() {
-        Text(p.icon).fontSize(19).width(36).height(36).textAlign(TextAlign.Center)
-          .backgroundColor(p.iconBg).borderRadius(11)
+  KpiBlock() {
+    Column({ space: 0 }) {
+      Row({ space: 9 }) {
+        Circle().width(9).height(9).fill(this.c.indigo)
+        Text('数据总览').fontSize(16).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
         Blank()
-        Text(p.trend).fontSize(10).fontWeight(FontWeight.Bold).fontColor(p.trendInk)
-          .backgroundColor(p.trendBg).padding({ left: 8, right: 8, top: 3, bottom: 3 }).borderRadius(99)
-      }.width('100%')
-      Row({ space: 3 }) {
-        Text(p.val).fontSize(25).fontWeight(FontWeight.Bold).fontColor(this.c.ink).maxLines(1)
-        if (p.unit.length > 0) {
-          Text(p.unit).fontSize(12).fontColor(this.c.sub)
-        }
-      }.width('100%')
-      Text(p.label).fontSize(11).fontColor(this.c.sub).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (p.sub.length > 0) {
-        Text(p.sub).fontSize(10).fontColor(this.c.sub).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .backgroundColor(this.c.primarySoft).padding({ left: 8, right: 8, top: 3, bottom: 3 }).borderRadius(99)
-      }
+        Select(this.sportSelectOptions())
+          .selected(this.sportSelectIdx())
+          .value(this.sportLabel(this.sportKey))
+          .onSelect((idx: number, _v: string) => {
+            if (this.dash !== undefined && idx >= 0 && idx < this.dash.sportList.length) {
+              this.sportKey = this.dash.sportList[idx].key;
+              this.yearIdx = 1;
+              this.monthIdx = 0;
+            }
+          })
+          .backgroundColor(this.c.indigoSoft).fontColor(this.c.indigoDeep)
+          .font({ size: 12.5, weight: FontWeight.Bold })
+          .height(30).borderRadius(99)
+        Row({ space: 2 }) {
+          Text('‹').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.c.indigoDeep)
+            .width(24).height(30).textAlign(TextAlign.Center)
+            .opacity(this.yearPrevEnabled() ? 1 : 0.3)
+            .onClick(() => { if (this.yearPrevEnabled()) { this.setYear(this.yearIdx + 1); } })
+          Select(this.yearSelectOptions())
+            .selected(this.yearIdx)
+            .value(this.yearOptions()[this.yearIdx] ?? '全部')
+            .onSelect((idx: number, _v: string) => { this.setYear(idx); })
+            .backgroundColor(this.c.indigoSoft).fontColor(this.c.indigoDeep)
+            .font({ size: 12.5, weight: FontWeight.Bold })
+            .height(30).borderRadius(99).width(76)
+          Text('›').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.c.indigoDeep)
+            .width(24).height(30).textAlign(TextAlign.Center)
+            .opacity(this.yearNextEnabled() ? 1 : 0.3)
+            .onClick(() => { if (this.yearNextEnabled()) { this.setYear(this.yearIdx - 1); } })
+        }.backgroundColor(this.c.indigoSoft).borderRadius(99).height(30)
+      }.width('100%').margin({ top: 12, bottom: 10 })
+
+      Grid() {
+        ForEach(this.kpiItems(), (item: OvKpiParams) => {
+          GridItem() {
+            OvKpiCard({ p: item })
+          }
+        }, (item: OvKpiParams) => item.label)
+      }.columnsTemplate('1fr 1fr').rowsGap(14).columnsGap(14).width('100%')
     }
-    .width('100%').padding(13)
+  }
+
+  @Builder
+  BestBlock() {
+    OvBestCard({
+      p: {
+        c: this.c, title: this.bestTitle(), sub: this.bestSub(),
+        cells: this.bestCells(),
+        onClick: () => {
+          if (getStr(this.bestObj(), 'id').length > 0) {
+            this.onOpenActivity(getStr(this.bestObj(), 'id'));
+          }
+        }
+      } as OvBestParams
+    })
+  }
+
+  @Builder
+  GearBlock() {
+    Column({ space: 0 }) {
+      OvSectionTitle({ p: { c: this.c, title: '我的装备', sub: '平均速度最快' } as OvSectionParams })
+      Grid() {
+        ForEach(this.gearCards(), (g: OvGearCardParams) => {
+          GridItem() {
+            OvGearCard({ p: g })
+          }
+        }, (g: OvGearCardParams) => g.name + g.rankText)
+      }.columnsTemplate('1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
+    }
+    .width('100%').padding(11)
     .backgroundColor(this.c.card).borderRadius(16)
     .border({ width: 1, color: this.c.line })
   }
 
   @Builder
-  KpiSectionHead() {
-    Row({ space: 9 }) {
-      Circle().width(9).height(9).fill(this.c.primary)
-      Text('数据总览').fontSize(16).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
-      Blank()
-      this.SportYearControls()
-    }.width('100%').margin({ top: 12, bottom: 10 })
+  BarsBlock() {
+    Column({ space: 10 }) {
+      OvSectionTitle({ p: { c: this.c, title: '运动报告', sub: this.barsSub() } as OvSectionParams })
+      Column({ space: 10 }) {
+        Row() {
+          Text(this.barsTitle()).fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+          Blank()
+          Row({ space: 2 }) {
+            Text('‹').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.c.indigoDeep)
+              .width(24).height(30).textAlign(TextAlign.Center)
+              .opacity(this.barYearPrevEnabled() ? 1 : 0.3)
+              .onClick(() => { this.shiftBarYear(1); })
+            Text(this.barYearLabel() + ' ▾').fontSize(12.5).fontWeight(FontWeight.Bold)
+              .fontColor(this.c.indigoDeep).height(30).padding({ left: 8, right: 8 })
+            Text('›').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.c.indigoDeep)
+              .width(24).height(30).textAlign(TextAlign.Center)
+              .opacity(this.barYearNextEnabled() ? 1 : 0.3)
+              .onClick(() => { this.shiftBarYear(-1); })
+          }.backgroundColor(this.c.indigoSoft).borderRadius(99).height(30)
+        }.width('100%')
+
+        OvYearBarsCanvas({ c: this.c, bars: this.yearBars(), chartHeight: 200 })
+
+        Row({ space: 16 }) {
+          Row({ space: 6 }) {
+            Row().width(11).height(11).borderRadius(4)
+              .linearGradient({ angle: 180, colors: [[this.c.indigo, 0], ['#818CF8', 1]] })
+            Text(this.barsLegend()).fontSize(11).fontColor(this.c.ink2)
+          }
+          Row({ space: 6 }) {
+            Row().width(11).height(11).borderRadius(4)
+              .linearGradient({ angle: 180, colors: [[this.c.violet, 0], [this.c.pink, 1]] })
+            Text('当前月').fontSize(11).fontColor(this.c.ink2)
+          }
+        }.width('100%').justifyContent(FlexAlign.Center)
+      }
+      .width('100%').padding(14)
+      .backgroundColor(this.c.card).borderRadius(16)
+      .border({ width: 1, color: this.c.line })
+    }
+  }
+
+  @Builder
+  MonthBlock() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('🗓️ 月度运动报告').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+        Blank()
+        Row({ space: 2 }) {
+          Text('‹').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.c.indigoDeep)
+            .width(24).height(30).textAlign(TextAlign.Center)
+            .opacity(this.monthPrevEnabled() ? 1 : 0.3)
+            .onClick(() => { this.shiftMonth(1); })
+          Text(this.monthLabel() + ' ▾').fontSize(12.5).fontWeight(FontWeight.Bold)
+            .fontColor(this.c.indigoDeep).height(30).padding({ left: 8, right: 8 })
+          Text('›').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.c.indigoDeep)
+            .width(24).height(30).textAlign(TextAlign.Center)
+            .opacity(this.monthNextEnabled() ? 1 : 0.3)
+            .onClick(() => { this.shiftMonth(-1); })
+        }.backgroundColor(this.c.indigoSoft).borderRadius(99).height(30)
+      }.width('100%')
+
+      Grid() {
+        ForEach(this.monthMetrics(), (m: OvMonthMetricParams) => {
+          GridItem() {
+            OvMonthMetricCard({ p: m })
+          }
+        }, (m: OvMonthMetricParams) => m.title)
+      }.columnsTemplate('1fr 1fr').rowsGap(10).columnsGap(10).width('100%')
+
+      Column().width('100%').height(1).backgroundColor(this.c.line).margin({ top: 6 })
+      Text(this.weekTitle()).fontSize(11.5).fontWeight(FontWeight.Bold)
+        .fontColor(this.c.ink2).width('100%')
+      OvWeekBarsCanvas({ c: this.c, bars: this.weekBars(), chartHeight: 138 })
+    }
+    .width('100%').padding(14)
+    .backgroundColor(this.c.card).borderRadius(16)
+    .border({ width: 1, color: this.c.line })
+  }
+
+  @Builder
+  LoadBlock() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('⚡ 训练状态').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+        Blank()
+        Text(this.loadDateText()).fontSize(10.5).fontWeight(FontWeight.Bold)
+          .fontColor(this.c.ink2).backgroundColor(this.c.card2)
+          .border({ width: 1, color: this.c.line })
+          .padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(99)
+      }.width('100%')
+
+      OvLoadChartCanvas({ c: this.c, points: this.loadPoints(), chartHeight: 210 })
+
+      Row({ space: 8 }) {
+        ForEach(this.loadChips(), (chip: OvLoadChipParams) => {
+          OvLoadChip({ p: chip })
+        }, (chip: OvLoadChipParams) => chip.label)
+      }.width('100%')
+
+      Text(this.statusText()).fontSize(12).fontWeight(FontWeight.Bold)
+        .fontColor(this.statusInk()).backgroundColor(this.statusBg())
+        .padding({ left: 12, right: 12, top: 11, bottom: 11 })
+        .borderRadius(12).width('100%').lineHeight(18)
+    }
+    .width('100%').padding(14)
+    .backgroundColor(this.c.card).borderRadius(16)
+    .border({ width: 1, color: this.c.line })
+  }
+
+  @Builder
+  RecentBlock() {
+    Column({ space: 0 }) {
+      OvSectionTitle({
+        p: { c: this.c, title: '近期活动', sub: this.recentHint() } as OvSectionParams
+      })
+      Column({ space: 9 }) {
+        ForEach(this.recentActs(), (a: Activity) => {
+          Row({ space: 12 }) {
+            Column({ space: 0 }) {
+              Text(this.fmt1(a.km)).fontSize(15).fontWeight(FontWeight.Bolder).fontColor('#FFFFFF')
+              Text('km').fontSize(9).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').opacity(0.9)
+            }
+            .width(46).height(46).borderRadius(14)
+            .alignItems(HorizontalAlign.Center).justifyContent(FlexAlign.Center)
+            .linearGradient({ angle: 145, colors: this.actBadgeColors(a) })
+
+            Column({ space: 4 }) {
+              Row({ space: 6 }) {
+                Text(a.name.length > 0 ? a.name : a.date).fontSize(13).fontWeight(FontWeight.Bolder)
+                  .fontColor(this.c.ink).maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(this.curSportLabel()).fontSize(9.5).fontWeight(FontWeight.Bold)
+                  .fontColor(this.typeTagInk(a.tss)).backgroundColor(this.typeTagBg(a.tss))
+                  .padding({ left: 7, right: 7, top: 2, bottom: 2 }).borderRadius(99)
+              }.width('100%')
+              Text(a.date + ' · ' + fmtDurClock(a.durS) + ' · 均心率 '
+                + (a.hr > 0 ? String(Math.round(a.hr)) : '--') + ' bpm')
+                .fontSize(11).fontWeight(FontWeight.Medium).fontColor(this.c.ink3).maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          }
+          .width('100%').padding({ left: 14, right: 14, top: 11, bottom: 11 })
+          .backgroundColor(this.c.card2).borderRadius(14)
+          .border({ width: 1, color: this.c.line })
+          .onClick(() => { this.onOpenActivity(a.id); })
+        }, (a: Activity) => a.id)
+      }
+      .width('100%').padding(14)
+      .backgroundColor(this.c.card).borderRadius(16)
+      .border({ width: 1, color: this.c.line })
+    }
+  }
+
+  @Builder
+  PlanBlock() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('📅 赛前训练计划').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+        Blank()
+      }.width('100%')
+      Column({ space: 10 }) {
+        ForEach(this.planEvents(), (e: EventPlan) => {
+          Row({ space: 10 }) {
+            Text(this.planIcon(e)).fontSize(15).width(32).height(32).borderRadius(16)
+              .backgroundColor(this.c.indigoSoft).textAlign(TextAlign.Center)
+            Column({ space: 3 }) {
+              Row({ space: 8 }) {
+                Text(e.name).fontSize(12.5).fontWeight(FontWeight.Bolder)
+                  .fontColor(this.c.ink).layoutWeight(1).maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(e.date.slice(5).replace('-', '/') + ' 周' + this.planWeekday(e.date))
+                  .fontSize(10.5).fontColor(this.c.ink3)
+              }.width('100%')
+              if (e.description.length > 0) {
+                Text(e.description.split('\n').join(' · ').slice(0, 110))
+                  .fontSize(11).fontColor(this.c.ink2).lineHeight(16).maxLines(3)
+              }
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          }.width('100%').padding({ left: 12, right: 12, top: 10, bottom: 10 })
+            .backgroundColor(this.c.card2).borderRadius(14)
+            .border({ width: 1, color: this.c.line })
+            .onClick(() => { this.onOpenPlan(e); })
+        }, (e: EventPlan) => e.id)
+      }.width('100%')
+    }
+    .width('100%').padding(14)
+    .backgroundColor(this.c.card).borderRadius(16)
+    .border({ width: 1, color: this.c.line })
+  }
+
+  @Builder
+  HealthBlock() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('💚 身体状态').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+        Blank()
+        Text('近 30 天').fontSize(10.5).fontWeight(FontWeight.Bold)
+          .fontColor(this.c.ink2).backgroundColor(this.c.card2)
+          .border({ width: 1, color: this.c.line })
+          .padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(99)
+      }.width('100%')
+
+      Column({ space: 11 }) {
+        ForEach(this.wellItems(), (it: OvWellSparkParams) => {
+          OvWellCard({ p: it })
+        }, (it: OvWellSparkParams) => it.label)
+      }.width('100%')
+
+      Text(this.wellNote()).fontSize(11).fontWeight(FontWeight.Medium)
+        .fontColor(this.c.ink2).lineHeight(18).width('100%')
+    }
+    .width('100%').padding(14)
+    .backgroundColor(this.c.card).borderRadius(16)
+    .border({ width: 1, color: this.c.line })
+  }
+
+  @Builder
+  ModuleFor(key: string) {
+    if (key === 'kpi') {
+      this.KpiBlock()
+    } else if (key === 'best') {
+      this.BestBlock()
+    } else if (key === 'gear') {
+      this.GearBlock()
+    } else if (key === 'bars') {
+      this.BarsBlock()
+    } else if (key === 'month') {
+      this.MonthBlock()
+    } else if (key === 'load') {
+      this.LoadBlock()
+    } else if (key === 'recent') {
+      this.RecentBlock()
+    } else if (key === 'plan') {
+      this.PlanBlock()
+    } else if (key === 'health') {
+      this.HealthBlock()
+    }
   }
 
   build() {
@@ -644,224 +1330,25 @@ export struct OverviewView {
           Column({ space: 14 }) {
             ForEach(this.moduleOrder(), (key: string) => {
               if (this.visible(key)) {
-                if (key === 'kpi') {
-                  Column({ space: 10 }) {
-                    this.KpiSectionHead()
-                    Grid() {
-                      ForEach(this.kpiItems(), (item: KpiCardItem) => {
-                        GridItem() {
-                          this.CardKpi(item)
-                        }
-                      }, (item: KpiCardItem) => item.label)
-                    }.columnsTemplate('1fr 1fr').rowsGap(10).columnsGap(10).width('100%')
-                  }
-                } else if (key === 'best') {
-                  Column({ space: 10 }) {
-                    Row() {
-                      Text('🏆 ' + this.bestTitle()).fontSize(13).fontWeight(FontWeight.Bold)
-                        .fontColor('#B45309').backgroundColor('#FDE68A')
-                        .padding({ left: 10, right: 10, top: 5, bottom: 5 }).borderRadius(99)
-                      Blank()
-                      Text(this.bestSub()).fontSize(11).fontColor(this.c.ink3)
-                    }.width('100%')
-                    Grid() {
-                      ForEach(this.bestCells(), (cell: BestCell) => {
-                        GridItem() {
-                          Column({ space: 3 }) {
-                            Text(cell.label).fontSize(10).fontColor(this.c.ink3).maxLines(1)
-                              .textOverflow({ overflow: TextOverflow.Ellipsis })
-                            Text(cell.value).fontSize(12.5).fontWeight(FontWeight.Bold)
-                              .fontColor(this.c.primary).maxLines(1)
-                              .textOverflow({ overflow: TextOverflow.Ellipsis })
-                          }
-                          .width('100%').padding({ left: 6, right: 6, top: 8, bottom: 8 })
-                          .backgroundColor(this.c.card2).borderRadius(10)
-                          .border({ width: 1, color: this.c.line })
-                        }
-                      }, (cell: BestCell) => cell.label)
-                    }.columnsTemplate('1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
-                  }
-                  .padding(14).backgroundColor(this.c.card).borderRadius(16)
-                  .border({ width: 1, color: '#FCD34D' })
-                  .onClick(() => {
-                    const id: string = getStr(this.bestObj(), 'id');
-                    if (id.length > 0) {
-                      this.onOpenActivity(id);
-                    }
-                  })
-                } else if (key === 'gear') {
-                  Column({ space: 10 }) {
-                    SectionTitle({ c: this.c, title: '我的装备', sub: this.gearThumbs().length + ' 件' })
-                    Grid() {
-                      ForEach(this.gearThumbs(), (g: GearThumb) => {
-                        GridItem() {
-                          Column({ space: 6 }) {
-                            AuthImage({ c: this.c, path: g.imagePath, imgWidth: 46, imgHeight: 46, radius: 12 })
-                            Text(g.name).fontSize(11).fontColor(this.c.ink).maxLines(1)
-                              .textOverflow({ overflow: TextOverflow.Ellipsis })
-                            Text(g.km).fontSize(10).fontColor(this.c.ink3)
-                          }
-                          .width('100%').padding(10)
-                          .backgroundColor(this.c.card2).borderRadius(12)
-                          .onClick(() => { this.onOpenGear(g.id); })
-                        }
-                      }, (g: GearThumb) => g.id)
-                    }.columnsTemplate('1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
-                  }
-                  .padding(14).backgroundColor(this.c.card).borderRadius(16)
-                  .border({ width: 1, color: this.c.line })
-                } else {
-                  Column({ space: 10 }) {
-                    if (key === 'bars') {
-                      Row({ space: 8 }) {
-                        Text('📊 每月运动量').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
-                        Blank()
-                      }.width('100%')
-                      BarChartCanvas({ c: this.c, points: this.monthBars(), chartHeight: 170 })
-                      Row({ space: 14 }) {
-                        Row({ space: 5 }) {
-                          Row().width(10).height(10).backgroundColor(this.c.primary).borderRadius(3)
-                          Text('月度运动量').fontSize(10).fontColor(this.c.ink3)
-                        }
-                        Row({ space: 5 }) {
-                          Row().width(10).height(10).backgroundColor('#EC4899').borderRadius(3)
-                          Text('当前月').fontSize(10).fontColor(this.c.ink3)
-                        }
-                      }
-                    } else if (key === 'month') {
-                      Row({ space: 8 }) {
-                        Text('🗓️ 月度运动报告').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
-                        Blank()
-                      }.width('100%')
-                      ForEach(this.monthReports(), (m: JsonObj) => {
-                        Row({ space: 8 }) {
-                          Text(getStr(m, 'label')).fontSize(13).fontColor(this.c.ink).layoutWeight(1)
-                          Text(fmtKm(getNum(m, 'dist')) + ' km').fontSize(14).fontWeight(FontWeight.Bold)
-                            .fontColor(this.c.primary)
-                          Text('›').fontSize(16).fontColor(this.c.ink3)
-                        }
-                        .width('100%').padding(10).backgroundColor(this.c.card2).borderRadius(10)
-                        .onClick(() => { this.onOpenReport('month', getStr(m, 'label')); })
-                      }, (m: JsonObj) => getStr(m, 'label'))
-                    } else if (key === 'load') {
-                      Row({ space: 8 }) {
-                        Text('⚡ 训练状态').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
-                        Blank()
-                        Text('CTL / ATL / TSB').fontSize(11).fontColor(this.c.ink2)
-                          .backgroundColor(this.c.card2).borderRadius(99)
-                          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                      }.width('100%')
-                      LineChartCanvas({ c: this.c, points: this.trendPoints(), chartHeight: 150, showSecond: true })
-                    } else if (key === 'recent') {
-                      Row({ space: 8 }) {
-                        Text('📝 近期活动').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
-                        Blank()
-                        Text(this.showMore ? '点击收起' : '最近 ' + String(getNum(this.uiConfig, 'recent_count', 7)) + ' 次')
-                          .fontSize(11).fontColor(this.c.ink3)
-                      }.width('100%')
-                      ForEach(this.filteredActs().slice(0, this.showMore ? 40 : Math.max(1, getNum(this.uiConfig, 'recent_count', 7))), (a: Activity) => {
-                        Row({ space: 10 }) {
-                          Text(SPORT_ICON[a.type] ?? '🏅').fontSize(20)
-                          Column({ space: 2 }) {
-                            Text(a.name.length > 0 ? a.name : a.date).fontSize(13).fontColor(this.c.ink).maxLines(1)
-                            Text(a.date + ' · ' + fmtDurClock(a.durS)).fontSize(11).fontColor(this.c.ink3)
-                          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-                          Column({ space: 2 }) {
-                            Text(fmtKm(a.km) + ' km').fontSize(14).fontWeight(FontWeight.Bold).fontColor(this.c.ink)
-                            if (a.paceS > 0) {
-                              Text(fmtPace(a.paceS) + '/km').fontSize(11).fontColor(this.c.ink3)
-                            }
-                          }.alignItems(HorizontalAlign.End)
-                        }
-                        .width('100%').padding(10).backgroundColor(this.c.card2).borderRadius(12)
-                        .onClick(() => { this.onOpenActivity(a.id); })
-                      }, (a: Activity) => a.id)
-                      Button(this.showMore ? '收起' : '加载更多')
-                        .width('100%').height(36).fontSize(13)
-                        .backgroundColor(this.c.primarySoft).fontColor(this.c.primary)
-                        .onClick(() => { this.showMore = !this.showMore; })
-                    } else if (key === 'plan') {
-                      Row({ space: 8 }) {
-                        Text('📅 赛前训练计划').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
-                        Blank()
-                      }.width('100%')
-                      ForEach(this.upcomingPlans(), (p: EventPlan) => {
-                        Row({ space: 8 }) {
-                          Text(p.date.slice(5)).fontSize(12).fontColor(this.c.primary).width(48)
-                          Text(p.name).fontSize(13).fontColor(this.c.ink).layoutWeight(1).maxLines(1)
-                        }.padding(10).backgroundColor(this.c.card2).borderRadius(10)
-                        .onClick(() => { this.onOpenPlan(p); })
-                      }, (p: EventPlan) => p.id)
-                    } else if (key === 'health') {
-                      Row({ space: 8 }) {
-                        Text('💚 身体状态').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
-                        Blank()
-                        Text('近 30 天').fontSize(11).fontColor(this.c.ink2)
-                          .backgroundColor(this.c.card2).borderRadius(99)
-                          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                      }.width('100%')
-                      Row({ space: 10 }) {
-                        if (this.wellnessSafe().weight !== undefined) {
-                          KpiCell({ c: this.c, label: '体重', value: fmtNum(this.wellnessSafe().weight ?? 0, 2), unit: 'kg' })
-                        }
-                        if (this.wellnessSafe().rhr !== undefined) {
-                          KpiCell({ c: this.c, label: '静息心率', value: fmtNum(this.wellnessSafe().rhr ?? 0), unit: 'bpm' })
-                        }
-                        if (this.wellnessSafe().steps !== undefined) {
-                          KpiCell({ c: this.c, label: '步数', value: fmtNum(this.wellnessSafe().steps ?? 0) })
-                        }
-                      }.width('100%')
-                    }
-                  }
-                  .padding(14).backgroundColor(this.c.card).borderRadius(16)
-                  .border({ width: 1, color: this.c.line })
-                }
+                this.ModuleFor(key)
               }
             }, (key: string) => key)
+            Text(this.footerText()).fontSize(10.5).fontWeight(FontWeight.Medium)
+              .fontColor(this.c.ink3).textAlign(TextAlign.Center)
+              .width('100%').margin({ top: 12, bottom: 8 })
           }
-          .padding({ left: 12, right: 12, top: 12, bottom: 28 })
+          .padding({ left: 12, right: 12, top: 12, bottom: 24 })
         }
-        .width('100%')
-        .layoutWeight(1)
+        .width('100%').layoutWeight(1)
       }
     }
-    .width('100%')
-    .height('100%')
+    .width('100%').height('100%')
     .backgroundColor(this.c.bg)
   }
+}
 
-  private asJsonObj(v: Object): JsonObj {
-    if (typeof v === 'object' && !Array.isArray(v)) {
-      return v as JsonObj;
-    }
-    return {} as JsonObj;
-  }
-
-  private upcomingPlans(): Array<EventPlan> {
-    const d: Dashboard | undefined = this.dash;
-    if (d === undefined) {
-      return [];
-    }
-    const today: string = todayIso();
-    const out: Array<EventPlan> = [];
-    for (let i = 0; i < d.events.length; i++) {
-      if (d.events[i].date >= today && out.length < 5) {
-        out.push(d.events[i]);
-      }
-    }
-    return out;
-  }
-
-  private lastWellness(): WellnessPoint | undefined {
-    const d: Dashboard | undefined = this.dash;
-    if (d === undefined || d.wellness.length === 0) {
-      return undefined;
-    }
-    for (let i = d.wellness.length - 1; i >= 0; i--) {
-      if (d.wellness[i].weight !== undefined || d.wellness[i].rhr !== undefined) {
-        return d.wellness[i];
-      }
-    }
-    return undefined;
-  }
+function todayStr(): string {
+  const d: Date = new Date();
+  return String(d.getFullYear()) + '-' + String(d.getMonth() + 1).padStart(2, '0')
+    + '-' + String(d.getDate()).padStart(2, '0');
 }
