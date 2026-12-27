@@ -1,6 +1,6 @@
 import { PaletteColors, SPORT_ICON } from '../common/Constants';
 import { fmtKm, fmtNum, fmtDurClock, fmtPace, fmtDateShort, todayIso } from '../common/Format';
-import { JsonObj, getStr, getNum, getArr, getObj, getBool } from '../common/JsonUtil';
+import { JsonObj, getStr, getStrArr, getNum, getArr, getObj, getBool } from '../common/JsonUtil';
 import { Dashboard, Activity, EventPlan, SportMeta, WellnessPoint, eventFromJson, wellnessFromJson } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
 import { SectionTitle, KpiCell, StateBox, AuthImage } from '../components/CommonComponents';
@@ -63,32 +63,34 @@ export struct OverviewView {
     if (!this.yearReady) {
       const mode: string = getStr(this.uiConfig, 'default_year_mode', 'latest');
       this.yearIdx = mode === 'all' ? 0 : 1;
+      const defSport: string = getStr(this.uiConfig, 'default_sport', 'ALL');
+      const d: Dashboard | undefined = this.dash;
+      if (defSport.length > 0 && defSport !== 'ALL' && d !== undefined) {
+        for (let i = 0; i < d.sportList.length; i++) {
+          if (d.sportList[i].key === defSport) {
+            this.sportKey = defSport;
+            break;
+          }
+        }
+      }
       this.yearReady = true;
     }
   }
 
   private moduleOrder(): Array<string> {
-    const v: Object | undefined = this.uiConfig['ov_modules'];
-    const out: Array<string> = [];
-    if (v !== undefined && Array.isArray(v)) {
-      for (let i = 0; i < v.length; i++) {
-        if (typeof v[i] === 'string') {
-          out.push(v[i] as string);
-        }
-      }
+    const out: Array<string> = getStrArr(this.uiConfig, 'overview_order');
+    if (out.length > 0) {
+      return out;
     }
-    if (out.length === 0) {
-      return ['kpi', 'best', 'gear', 'bars', 'month', 'load', 'recent', 'plan', 'health'];
-    }
-    return out;
+    return ['kpi', 'best', 'gear', 'bars', 'month', 'load', 'recent', 'plan', 'health'];
   }
 
   private visible(key: string): boolean {
-    const v: Object | undefined = this.uiConfig['ov_' + key + '_on'];
-    if (v === undefined) {
+    const mods: Object | undefined = this.uiConfig['overview_modules'];
+    if (mods === undefined || mods === null || typeof mods !== 'object') {
       return true;
     }
-    return getBool(this.uiConfig, 'ov_' + key + '_on', true);
+    return getBool(mods as JsonObj, key, true);
   }
 
   private sportMeta(): JsonObj {
@@ -105,16 +107,19 @@ export struct OverviewView {
   }
 
   private sportLabel(key: string): string {
-    if (key === 'ALL') {
-      return '全部运动';
-    }
     const d: Dashboard | undefined = this.dash;
-    if (d === undefined) {
-      return key;
+    if (d !== undefined) {
+      for (let i = 0; i < d.sportList.length; i++) {
+        if (d.sportList[i].key === key) {
+          return d.sportList[i].icon + ' ' + d.sportList[i].label;
+        }
+      }
     }
-    const meta: JsonObj = getObj(d.sportMetaEffective, key);
-    const label: string = getStr(meta, 'label', key);
-    return (SPORT_ICON[key] ?? '🏅') + ' ' + label;
+    if (key === 'ALL') {
+      return '🏟️ 全部运动';
+    }
+    const meta: JsonObj = d === undefined ? ({} as JsonObj) : getObj(d.sportMetaEffective, key);
+    return (SPORT_ICON[key] ?? '🏅') + ' ' + getStr(meta, 'label', key);
   }
 
   private filteredActs(): Array<Activity> {
@@ -535,83 +540,61 @@ export struct OverviewView {
     return w === undefined ? wellnessFromJson({} as JsonObj) : w;
   }
 
+  /** 网页版 .sport-switch + .year-switch：内嵌在「数据总览」标题行右侧 */
   @Builder
-  HeroCard() {
-    Column({ space: 8 }) {
-      Row() {
-        Text('今日训练').fontSize(12).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-          .backgroundColor('rgba(255,255,255,0.22)')
-          .padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(99)
-        Blank()
-        Text(getStr(this.uiConfig, 'site_name', '运动工作台')).fontSize(12).fontColor('#E0E7FF')
-      }.width('100%')
-      if (this.heroPlan() !== undefined) {
-        Text(this.heroPlanSafe().name).fontSize(22).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').maxLines(2)
-        Text(this.heroPlanSafe().date + (this.heroPlanSafe().time.length > 0 ? ' ' + this.heroPlanSafe().time : ''))
-          .fontSize(12).fontColor('#E0E7FF')
-        if (this.heroPlanSafe().description.length > 0) {
-          Text(this.heroPlanSafe().description.split('\n')[0]).fontSize(12).fontColor('#E0E7FF').maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        Text('查看详情 ›').fontSize(12).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-      } else {
-        Text('今天没有安排训练课').fontSize(19).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-        Text('保持节奏，安心恢复').fontSize(12).fontColor('#E0E7FF')
-      }
-    }
-    .width('100%')
-    .padding(20)
-    .linearGradient({ angle: 120, colors: this.heroGradient })
-    .borderRadius(20)
-    .alignItems(HorizontalAlign.Start)
-    .onClick(() => {
-      const p: EventPlan | undefined = this.heroPlan();
-      if (p !== undefined) {
-        this.onOpenPlan(p);
-      }
-    })
-  }
-
-  @Builder
-  SportYearBar() {
-    Row({ space: 8 }) {
+  SportYearControls() {
+    Row({ space: 6 }) {
       Select(this.sportSelectOptions())
-        .selected(0)
+        .selected(this.sportSelectIdx())
         .value(this.sportLabel(this.sportKey))
         .onSelect((idx: number, _v: string) => {
           const d: Dashboard | undefined = this.dash;
-          if (d !== undefined && idx >= 0 && idx <= d.sportList.length) {
-            this.sportKey = idx === 0 ? 'ALL' : d.sportList[idx - 1].key;
+          if (d !== undefined && idx >= 0 && idx < d.sportList.length) {
+            this.sportKey = d.sportList[idx].key;
+            this.yearIdx = getStr(this.uiConfig, 'default_year_mode', 'latest') === 'all' ? 0 : 1;
           }
         })
-        .backgroundColor(this.c.card)
-        .fontColor(this.c.ink)
-        .layoutWeight(1)
-        .height(40)
-      Select(this.yearSelectOptions())
-        .selected(this.yearIdx)
-        .value(this.yearOptions()[this.yearIdx] ?? '全部')
-        .onSelect((idx: number, _v: string) => { this.yearIdx = idx; })
-        .backgroundColor(this.c.card)
-        .fontColor(this.c.ink)
-        .width(96)
-        .height(40)
-    }.width('100%')
+        .backgroundColor(this.c.indigoSoft)
+        .fontColor(this.c.indigo)
+        .height(30)
+        .width(112)
+      Row({ space: 2 }) {
+        Text('‹').fontSize(14).fontColor(this.c.indigo).width(20).height(28).textAlign(TextAlign.Center)
+          .onClick(() => { if (this.yearIdx > 0) { this.yearIdx--; } })
+        Text(this.yearOptions()[this.yearIdx] ?? '全部').fontSize(12).fontWeight(FontWeight.Bold)
+          .fontColor(this.c.indigo).padding({ left: 4, right: 4 })
+        Text('›').fontSize(14).fontColor(this.c.indigo).width(20).height(28).textAlign(TextAlign.Center)
+          .onClick(() => { if (this.yearIdx < this.yearOptions().length - 1) { this.yearIdx++; } })
+      }.backgroundColor(this.c.indigoSoft).borderRadius(99).height(30)
+    }
   }
 
   private sportSelectOptions(): Array<SelectOption> {
     const out: Array<SelectOption> = [];
-    const first: SelectOption = { value: '全部运动' };
-    out.push(first);
+    const d: Dashboard | undefined = this.dash;
+    if (d !== undefined && d.sportList.length > 0) {
+      for (let i = 0; i < d.sportList.length; i++) {
+        const s: SportMeta = d.sportList[i];
+        const opt: SelectOption = { value: s.icon + ' ' + s.label };
+        out.push(opt);
+      }
+    } else {
+      const first: SelectOption = { value: '🏟️ 全部运动' };
+      out.push(first);
+    }
+    return out;
+  }
+
+  private sportSelectIdx(): number {
     const d: Dashboard | undefined = this.dash;
     if (d !== undefined) {
       for (let i = 0; i < d.sportList.length; i++) {
-        const s: SportMeta = d.sportList[i];
-        const opt: SelectOption = { value: (SPORT_ICON[s.key] ?? '🏅') + ' ' + s.label };
-        out.push(opt);
+        if (d.sportList[i].key === this.sportKey) {
+          return i;
+        }
       }
     }
-    return out;
+    return 0;
   }
 
   @Builder
@@ -642,6 +625,16 @@ export struct OverviewView {
     .border({ width: 1, color: this.c.line })
   }
 
+  @Builder
+  KpiSectionHead() {
+    Row({ space: 9 }) {
+      Circle().width(9).height(9).fill(this.c.primary)
+      Text('数据总览').fontSize(16).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+      Blank()
+      this.SportYearControls()
+    }.width('100%').margin({ top: 12, bottom: 10 })
+  }
+
   build() {
     Column() {
       if (this.dash === undefined) {
@@ -649,162 +642,180 @@ export struct OverviewView {
       } else {
         Scroll() {
           Column({ space: 14 }) {
-            this.HeroCard()
-            this.SportYearBar()
-
             ForEach(this.moduleOrder(), (key: string) => {
               if (this.visible(key)) {
-                Column({ space: 10 }) {
-                  if (key === 'kpi') {
-                    SectionTitle({ c: this.c, title: '数据总览', sub: this.sportLabel(this.sportKey) })
+                if (key === 'kpi') {
+                  Column({ space: 10 }) {
+                    this.KpiSectionHead()
                     Grid() {
                       ForEach(this.kpiItems(), (item: KpiCardItem) => {
                         GridItem() {
                           this.CardKpi(item)
                         }
                       }, (item: KpiCardItem) => item.label)
-                    }
-                    .columnsTemplate('1fr 1fr')
-                    .rowsGap(10).columnsGap(10).width('100%')
-                  } else if (key === 'best') {
-                    Column({ space: 10 }) {
-                      Row() {
-                        Text('🏆 ' + this.bestTitle()).fontSize(13).fontWeight(FontWeight.Bold)
-                          .fontColor('#B45309').backgroundColor('#FDE68A')
-                          .padding({ left: 10, right: 10, top: 5, bottom: 5 }).borderRadius(99)
-                        Blank()
-                        Text(this.bestSub()).fontSize(11).fontColor(this.c.sub)
-                      }.width('100%')
-                      Grid() {
-                        ForEach(this.bestCells(), (cell: BestCell) => {
-                          GridItem() {
-                            Column({ space: 3 }) {
-                              Text(cell.label).fontSize(10).fontColor(this.c.sub).maxLines(1)
-                                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                              Text(cell.value).fontSize(13).fontWeight(FontWeight.Bold)
-                                .fontColor(this.c.primary).maxLines(1)
-                                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                            }
-                            .width('100%').padding({ left: 6, right: 6, top: 8, bottom: 8 })
-                            .backgroundColor(this.c.primarySoft).borderRadius(10)
+                    }.columnsTemplate('1fr 1fr').rowsGap(10).columnsGap(10).width('100%')
+                  }
+                } else if (key === 'best') {
+                  Column({ space: 10 }) {
+                    Row() {
+                      Text('🏆 ' + this.bestTitle()).fontSize(13).fontWeight(FontWeight.Bold)
+                        .fontColor('#B45309').backgroundColor('#FDE68A')
+                        .padding({ left: 10, right: 10, top: 5, bottom: 5 }).borderRadius(99)
+                      Blank()
+                      Text(this.bestSub()).fontSize(11).fontColor(this.c.ink3)
+                    }.width('100%')
+                    Grid() {
+                      ForEach(this.bestCells(), (cell: BestCell) => {
+                        GridItem() {
+                          Column({ space: 3 }) {
+                            Text(cell.label).fontSize(10).fontColor(this.c.ink3).maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            Text(cell.value).fontSize(12.5).fontWeight(FontWeight.Bold)
+                              .fontColor(this.c.primary).maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
                           }
-                        }, (cell: BestCell) => cell.label)
-                      }.columnsTemplate('1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
+                          .width('100%').padding({ left: 6, right: 6, top: 8, bottom: 8 })
+                          .backgroundColor(this.c.card2).borderRadius(10)
+                          .border({ width: 1, color: this.c.line })
+                        }
+                      }, (cell: BestCell) => cell.label)
+                    }.columnsTemplate('1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
+                  }
+                  .padding(14).backgroundColor(this.c.card).borderRadius(16)
+                  .border({ width: 1, color: '#FCD34D' })
+                  .onClick(() => {
+                    const id: string = getStr(this.bestObj(), 'id');
+                    if (id.length > 0) {
+                      this.onOpenActivity(id);
                     }
-                    .padding(14).backgroundColor(this.c.card).borderRadius(16)
-                    .border({ width: 1, color: '#FCD34D' })
-                    .onClick(() => {
-                      const id: string = getStr(this.bestObj(), 'id');
-                      if (id.length > 0) {
-                        this.onOpenActivity(id);
-                      }
-                    })
-                  } else if (key === 'gear') {
-                    SectionTitle({ c: this.c, title: '我的装备', sub: '在用装备' })
+                  })
+                } else if (key === 'gear') {
+                  Column({ space: 10 }) {
+                    SectionTitle({ c: this.c, title: '我的装备', sub: this.gearThumbs().length + ' 件' })
                     Grid() {
                       ForEach(this.gearThumbs(), (g: GearThumb) => {
                         GridItem() {
                           Column({ space: 6 }) {
-                            AuthImage({
-                              c: this.c, path: g.imagePath, imgWidth: 46, imgHeight: 46, radius: 12
-                            })
+                            AuthImage({ c: this.c, path: g.imagePath, imgWidth: 46, imgHeight: 46, radius: 12 })
                             Text(g.name).fontSize(11).fontColor(this.c.ink).maxLines(1)
                               .textOverflow({ overflow: TextOverflow.Ellipsis })
-                            Text(g.km).fontSize(10).fontColor(this.c.sub)
+                            Text(g.km).fontSize(10).fontColor(this.c.ink3)
                           }
                           .width('100%').padding(10)
-                          .backgroundColor(this.c.primarySoft).borderRadius(12)
+                          .backgroundColor(this.c.card2).borderRadius(12)
                           .onClick(() => { this.onOpenGear(g.id); })
                         }
                       }, (g: GearThumb) => g.id)
-                    }.columnsTemplate('1fr 1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
-                  } else if (key === 'bars') {
-                    SectionTitle({ c: this.c, title: '运动报告', sub: '月度运动量分布' })
-                    Column({ space: 8 }) {
-                      Text('📊 每月运动量').fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.c.ink)
+                    }.columnsTemplate('1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
+                  }
+                  .padding(14).backgroundColor(this.c.card).borderRadius(16)
+                  .border({ width: 1, color: this.c.line })
+                } else {
+                  Column({ space: 10 }) {
+                    if (key === 'bars') {
+                      Row({ space: 8 }) {
+                        Text('📊 每月运动量').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+                        Blank()
+                      }.width('100%')
                       BarChartCanvas({ c: this.c, points: this.monthBars(), chartHeight: 170 })
                       Row({ space: 14 }) {
                         Row({ space: 5 }) {
                           Row().width(10).height(10).backgroundColor(this.c.primary).borderRadius(3)
-                          Text('月度运动量').fontSize(10).fontColor(this.c.sub)
+                          Text('月度运动量').fontSize(10).fontColor(this.c.ink3)
                         }
                         Row({ space: 5 }) {
                           Row().width(10).height(10).backgroundColor('#EC4899').borderRadius(3)
-                          Text('当前月').fontSize(10).fontColor(this.c.sub)
+                          Text('当前月').fontSize(10).fontColor(this.c.ink3)
                         }
                       }
-                    }.padding(12).backgroundColor(this.c.card).borderRadius(14)
-                  } else if (key === 'month' || key === 'load') {
-                    SectionTitle({ c: this.c, title: key === 'month' ? '月度运动报告' : '训练负荷趋势' })
-                    Column({ space: 8 }) {
-                      if (key === 'month') {
-                        ForEach(this.monthReports(), (m: JsonObj) => {
-                          Row({ space: 8 }) {
-                            Text(getStr(m, 'label')).fontSize(13).fontColor(this.c.ink).layoutWeight(1)
-                            Text(fmtKm(getNum(m, 'dist')) + ' km').fontSize(14).fontWeight(FontWeight.Bold)
-                              .fontColor(this.c.primary)
-                            Text('›').fontSize(16).fontColor(this.c.sub)
-                          }
-                          .width('100%').padding(10).backgroundColor(this.c.primarySoft).borderRadius(10)
-                          .onClick(() => { this.onOpenReport('month', getStr(m, 'label')); })
-                        }, (m: JsonObj) => getStr(m, 'label'))
-                      } else {
-                        LineChartCanvas({ c: this.c, points: this.trendPoints(), chartHeight: 150, showSecond: true })
-                      }
-                    }.padding(12).backgroundColor(this.c.card).borderRadius(14)
-                  } else if (key === 'recent') {
-                    SectionTitle({ c: this.c, title: '最近运动', sub: this.showMore ? '点击收起' : '更多' })
-                    Column({ space: 8 }) {
-                      ForEach(this.filteredActs().slice(0, this.showMore ? 40 : 8), (a: Activity) => {
+                    } else if (key === 'month') {
+                      Row({ space: 8 }) {
+                        Text('🗓️ 月度运动报告').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+                        Blank()
+                      }.width('100%')
+                      ForEach(this.monthReports(), (m: JsonObj) => {
+                        Row({ space: 8 }) {
+                          Text(getStr(m, 'label')).fontSize(13).fontColor(this.c.ink).layoutWeight(1)
+                          Text(fmtKm(getNum(m, 'dist')) + ' km').fontSize(14).fontWeight(FontWeight.Bold)
+                            .fontColor(this.c.primary)
+                          Text('›').fontSize(16).fontColor(this.c.ink3)
+                        }
+                        .width('100%').padding(10).backgroundColor(this.c.card2).borderRadius(10)
+                        .onClick(() => { this.onOpenReport('month', getStr(m, 'label')); })
+                      }, (m: JsonObj) => getStr(m, 'label'))
+                    } else if (key === 'load') {
+                      Row({ space: 8 }) {
+                        Text('⚡ 训练状态').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+                        Blank()
+                        Text('CTL / ATL / TSB').fontSize(11).fontColor(this.c.ink2)
+                          .backgroundColor(this.c.card2).borderRadius(99)
+                          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                      }.width('100%')
+                      LineChartCanvas({ c: this.c, points: this.trendPoints(), chartHeight: 150, showSecond: true })
+                    } else if (key === 'recent') {
+                      Row({ space: 8 }) {
+                        Text('📝 近期活动').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+                        Blank()
+                        Text(this.showMore ? '点击收起' : '最近 ' + String(getNum(this.uiConfig, 'recent_count', 7)) + ' 次')
+                          .fontSize(11).fontColor(this.c.ink3)
+                      }.width('100%')
+                      ForEach(this.filteredActs().slice(0, this.showMore ? 40 : Math.max(1, getNum(this.uiConfig, 'recent_count', 7))), (a: Activity) => {
                         Row({ space: 10 }) {
                           Text(SPORT_ICON[a.type] ?? '🏅').fontSize(20)
                           Column({ space: 2 }) {
                             Text(a.name.length > 0 ? a.name : a.date).fontSize(13).fontColor(this.c.ink).maxLines(1)
-                            Text(a.date + ' · ' + fmtDurClock(a.durS)).fontSize(11).fontColor(this.c.sub)
+                            Text(a.date + ' · ' + fmtDurClock(a.durS)).fontSize(11).fontColor(this.c.ink3)
                           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                           Column({ space: 2 }) {
                             Text(fmtKm(a.km) + ' km').fontSize(14).fontWeight(FontWeight.Bold).fontColor(this.c.ink)
                             if (a.paceS > 0) {
-                              Text(fmtPace(a.paceS) + '/km').fontSize(11).fontColor(this.c.sub)
+                              Text(fmtPace(a.paceS) + '/km').fontSize(11).fontColor(this.c.ink3)
                             }
                           }.alignItems(HorizontalAlign.End)
                         }
-                        .width('100%').padding(10).backgroundColor(this.c.card).borderRadius(12)
+                        .width('100%').padding(10).backgroundColor(this.c.card2).borderRadius(12)
                         .onClick(() => { this.onOpenActivity(a.id); })
                       }, (a: Activity) => a.id)
                       Button(this.showMore ? '收起' : '加载更多')
                         .width('100%').height(36).fontSize(13)
                         .backgroundColor(this.c.primarySoft).fontColor(this.c.primary)
                         .onClick(() => { this.showMore = !this.showMore; })
-                    }
-                  } else if (key === 'plan') {
-                    SectionTitle({ c: this.c, title: '近期训练计划' })
-                    Column({ space: 8 }) {
+                    } else if (key === 'plan') {
+                      Row({ space: 8 }) {
+                        Text('📅 赛前训练计划').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+                        Blank()
+                      }.width('100%')
                       ForEach(this.upcomingPlans(), (p: EventPlan) => {
                         Row({ space: 8 }) {
                           Text(p.date.slice(5)).fontSize(12).fontColor(this.c.primary).width(48)
                           Text(p.name).fontSize(13).fontColor(this.c.ink).layoutWeight(1).maxLines(1)
-                        }.padding(10).backgroundColor(this.c.primarySoft).borderRadius(10)
+                        }.padding(10).backgroundColor(this.c.card2).borderRadius(10)
                         .onClick(() => { this.onOpenPlan(p); })
                       }, (p: EventPlan) => p.id)
+                    } else if (key === 'health') {
+                      Row({ space: 8 }) {
+                        Text('💚 身体状态').fontSize(14).fontWeight(FontWeight.Bolder).fontColor(this.c.ink)
+                        Blank()
+                        Text('近 30 天').fontSize(11).fontColor(this.c.ink2)
+                          .backgroundColor(this.c.card2).borderRadius(99)
+                          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                      }.width('100%')
+                      Row({ space: 10 }) {
+                        if (this.wellnessSafe().weight !== undefined) {
+                          KpiCell({ c: this.c, label: '体重', value: fmtNum(this.wellnessSafe().weight ?? 0, 2), unit: 'kg' })
+                        }
+                        if (this.wellnessSafe().rhr !== undefined) {
+                          KpiCell({ c: this.c, label: '静息心率', value: fmtNum(this.wellnessSafe().rhr ?? 0), unit: 'bpm' })
+                        }
+                        if (this.wellnessSafe().steps !== undefined) {
+                          KpiCell({ c: this.c, label: '步数', value: fmtNum(this.wellnessSafe().steps ?? 0) })
+                        }
+                      }.width('100%')
                     }
-                  } else if (key === 'health') {
-                    SectionTitle({ c: this.c, title: '健康快照' })
-                    Row({ space: 10 }) {
-                      if (this.wellnessSafe().weight !== undefined) {
-                        KpiCell({ c: this.c, label: '体重', value: fmtNum(this.wellnessSafe().weight ?? 0, 2), unit: 'kg' })
-                      }
-                      if (this.wellnessSafe().rhr !== undefined) {
-                        KpiCell({ c: this.c, label: '静息心率', value: fmtNum(this.wellnessSafe().rhr ?? 0), unit: 'bpm' })
-                      }
-                      if (this.wellnessSafe().steps !== undefined) {
-                        KpiCell({ c: this.c, label: '步数', value: fmtNum(this.wellnessSafe().steps ?? 0) })
-                      }
-                    }.width('100%')
                   }
+                  .padding(14).backgroundColor(this.c.card).borderRadius(16)
+                  .border({ width: 1, color: this.c.line })
                 }
-                .padding(14).backgroundColor(this.c.card).borderRadius(16)
-                .border({ width: 1, color: this.c.line })
               }
             }, (key: string) => key)
           }

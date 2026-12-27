@@ -1,11 +1,12 @@
 import { DEFAULT_NAV, NAV_ICON, NavItem, PaletteColors, PALETTES } from '../common/Constants';
 import { colorsOf, resolveThemeMode } from '../common/Theme';
-import { JsonObj, getStr, getArr, getObj } from '../common/JsonUtil';
+import { JsonObj, getStr, getStrArr, getArr, getObj, getBool } from '../common/JsonUtil';
 import { Activity, AuthStatus, EventPlan, userFromJson } from '../data/Models';
 import { SessionStore } from '../data/SessionStore';
 import { DataRepository } from '../data/DataRepository';
 import { ApiClient } from '../data/ApiClient';
 import { LoginView } from '../views/LoginView';
+import { HeroView } from '../views/HeroView';
 import { OverviewView } from '../views/OverviewView';
 import { AnalysisView } from '../views/AnalysisView';
 import { LoadView } from '../views/LoadView';
@@ -40,6 +41,7 @@ struct Index {
   @State dataVersion: number = 0;
   @State refreshing: boolean = false;
   @State navItems: Array<NavItem> = DEFAULT_NAV.slice();
+  @State uiConfig: JsonObj = {} as JsonObj;
   @State tabIdx: number = 0;
   @State toast: string = '';
   @State activeActivityId: string = '';
@@ -57,6 +59,20 @@ struct Index {
 
   private syncTheme(): void {
     this.c = colorsOf(this.paletteKey, this.darkMode);
+  }
+
+  private showHero(): boolean {
+    const mods: Object | undefined = this.uiConfig['overview_modules'];
+    if (mods === undefined || mods === null || typeof mods !== 'object') {
+      return true;
+    }
+    return getBool(mods as JsonObj, 'countdown', true);
+  }
+
+  private onThemeToggle(): void {
+    this.darkMode = !this.darkMode;
+    SessionStore.setConfigValue('theme_mode', this.darkMode ? 'dark' : 'light');
+    this.syncTheme();
   }
 
   private async boot(): Promise<void> {
@@ -79,8 +95,9 @@ struct Index {
     await repo.loadAll();
     try {
       const ui: JsonObj = await repo.loadUiConfig();
+      this.uiConfig = ui;
       this.applyNavConfig(ui);
-      const key: string = getStr(ui, 'palette', this.paletteKey);
+      const key: string = getStr(ui, 'color_preset', getStr(ui, 'palette', this.paletteKey));
       if (key.length > 0 && PALETTES[key] !== undefined) {
         this.paletteKey = key;
         SessionStore.setConfigValue('palette', key);
@@ -97,7 +114,11 @@ struct Index {
   }
 
   private applyNavConfig(ui: JsonObj): void {
-    const order: Array<string> = getStr(ui, 'nav_order', '').split(',').filter((s: string) => s.length > 0);
+    const arrOrder: Array<string> = getStrArr(ui, 'nav_order');
+    let order: Array<string> = arrOrder;
+    if (order.length === 0) {
+      order = getStr(ui, 'nav_order', '').split(',').filter((s: string) => s.length > 0);
+    }
     const labels: JsonObj = getObj(ui, 'nav_labels');
     const out: Array<NavItem> = [];
     const keys: Array<string> = order.length > 0 ? order : [];
@@ -121,6 +142,9 @@ struct Index {
     }
     if (out.length > 0) {
       this.navItems = out;
+      if (this.tabIdx >= out.length) {
+        this.tabIdx = 0;
+      }
     }
   }
 
@@ -283,20 +307,31 @@ struct Index {
       } else {
         Column() {
           Refresh({ refreshing: $$this.refreshing }) {
-            Tabs({ barPosition: BarPosition.Start, index: this.tabIdx, controller: this.tabsController }) {
-              ForEach(this.navItems, (item: NavItem) => {
-                TabContent() {
-                  this.ViewFor(item.key)
-                }.tabBar(this.TabItem(item))
-              }, (item: NavItem) => item.key)
+            Column() {
+              if (this.showHero()) {
+                HeroView({
+                  c: this.c, darkMode: this.darkMode, uiConfig: this.uiConfig, version: this.dataVersion,
+                  onOpenPlan: (p: EventPlan) => { this.activePlan = p; },
+                  onThemeToggle: () => { this.onThemeToggle(); },
+                  onAuthToggle: () => { void this.onLogout(); }
+                })
+              }
+              Tabs({ barPosition: BarPosition.Start, index: this.tabIdx, controller: this.tabsController }) {
+                ForEach(this.navItems, (item: NavItem) => {
+                  TabContent() {
+                    this.ViewFor(item.key)
+                  }.tabBar(this.TabItem(item))
+                }, (item: NavItem) => item.key)
+              }
+              .barMode(BarMode.Scrollable)
+              .scrollable(false)
+              .barBackgroundColor('#00000000')
+              .barHeight(60)
+              .onChange((idx: number) => { this.tabIdx = idx; })
+              .width('100%')
+              .layoutWeight(1)
             }
-            .barMode(BarMode.Scrollable)
-            .scrollable(false)
-            .barBackgroundColor('#00000000')
-            .barHeight(60)
-            .onChange((idx: number) => { this.tabIdx = idx; })
-            .width('100%')
-            .layoutWeight(1)
+            .width('100%').height('100%')
           }
           .onRefreshing(() => { void this.onRefresh(); })
           .backgroundColor(this.c.bg)
