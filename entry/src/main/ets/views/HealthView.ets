@@ -134,12 +134,11 @@ export struct HealthView {
 
             // 趋势图
             Column({ space: 8 }) {
-              const pts: Array<ChartPoint> = this.metricPoints(this.metric);
               Text(this.metricUnit(this.metric).length > 0
                 ? ('近 90 天 · ' + this.metricUnit(this.metric)) : '近 90 天')
                 .fontSize(12).fontColor(this.c.sub)
-              if (pts.length >= 2) {
-                LineChartCanvas({ c: this.c, points: pts, height: 200, crossYear: true })
+              if (this.metricPoints(this.metric).length >= 2) {
+                LineChartCanvas({ c: this.c, points: this.metricPoints(this.metric), height: 200, crossYear: true })
               } else {
                 Text('暂无足够数据绘制趋势').fontSize(12).fontColor(this.c.sub)
               }

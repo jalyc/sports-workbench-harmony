@@ -76,7 +76,7 @@ export class DataRepository {
           continue;
         }
         if (AUTH_WEIGHT_HIDE.indexOf(id) >= 0) {
-          delete row['weight'];
+          row['weight'] = null as Object;
           continue;
         }
         if (id < AUTH_WEIGHT_START || id > AUTH_WEIGHT_END) {
@@ -85,7 +85,7 @@ export class DataRepository {
         if (hasKey(AUTH_WEIGHT_MAP, id)) {
           row['weight'] = AUTH_WEIGHT_MAP[id];
         } else {
-          delete row['weight'];
+          row['weight'] = null as Object;
         }
       }
     };

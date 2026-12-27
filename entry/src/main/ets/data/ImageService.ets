@@ -33,12 +33,19 @@ export class ImageService {
         const src: image.ImageSource = image.createImageSource(buf);
         const pm: image.PixelMap = await src.createPixelMap();
         if (ImageService.pixelCache.size > 80) {
-          const firstKey: string | undefined = ImageService.pixelCache.keys().next().value;
-          if (firstKey !== undefined) {
+          let firstKey: string = '';
+          for (const k of ImageService.pixelCache.keys()) {
+            firstKey = k;
+            break;
+          }
+          if (firstKey.length > 0) {
             const old: image.PixelMap | undefined = ImageService.pixelCache.get(firstKey);
             ImageService.pixelCache.delete(firstKey);
             if (old !== undefined) {
-              await old.release();
+              try {
+                await old.release();
+              } catch (e) {
+              }
             }
           }
         }
@@ -56,33 +63,64 @@ export class ImageService {
 
   static clearCache(): void {
     ImageService.pixelCache.forEach((pm: image.PixelMap) => {
-      void pm.release();
+      try {
+        void pm.release();
+      } catch (e) {
+      }
     });
     ImageService.pixelCache.clear();
   }
 
   /** 唤起系统相册选一张图片，返回纯 base64 字符串（不含 dataURL 前缀，上限 8MB） */
   static async pickBase64(): Promise<string> {
-    const phPicker: photoAccessHelper.PhotoViewPicker = new photoAccessHelper.PhotoViewPicker();
-    const result: photoAccessHelper.PhotoSelectResult = await phPicker.select({
-      MIMEType: photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE,
-      maxSelectNumber: 1
-    });
-    const uri: string | undefined = result.photoUris.length > 0 ? result.photoUris[0] : undefined;
-    if (uri === undefined || uri.length === 0) {
+    let uri: string = '';
+    try {
+      const phPicker: photoAccessHelper.PhotoViewPicker = new photoAccessHelper.PhotoViewPicker();
+      const result: photoAccessHelper.PhotoSelectResult = await phPicker.select({
+        MIMEType: photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE,
+        maxSelectNumber: 1
+      });
+      if (result.photoUris.length > 0) {
+        uri = result.photoUris[0];
+      }
+    } catch (e) {
       return '';
     }
-    const stat: fs.Stat = fs.statSync(uri);
-    if (stat.size > 8 * 1024 * 1024) {
+    if (uri.length === 0) {
+      return '';
+    }
+    let statSize: number = 0;
+    try {
+      statSize = fs.statSync(uri).size;
+    } catch (e) {
+      return '';
+    }
+    if (statSize > 8 * 1024 * 1024) {
       throw new Error('图片过大（上限 8MB）');
     }
-    const file: fs.File = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+    let file: fs.File | undefined = undefined;
     try {
-      const buf: ArrayBuffer = new ArrayBuffer(stat.size);
-      fs.readSync(file.fd, buf);
+      file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+    } catch (e) {
+      return '';
+    }
+    if (file === undefined) {
+      return '';
+    }
+    const opened: fs.File = file;
+    try {
+      const buf: ArrayBuffer = new ArrayBuffer(statSize);
+      try {
+        fs.readSync(opened.fd, buf);
+      } catch (e) {
+        return '';
+      }
       return util.Base64.encodeToString(new Uint8Array(buf), false);
     } finally {
-      fs.closeSync(file);
+      try {
+        fs.closeSync(opened);
+      } catch (e) {
+      }
     }
   }
 

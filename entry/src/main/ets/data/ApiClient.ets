@@ -26,7 +26,7 @@ export class ApiClient {
 
   setBaseUrl(url: string): void {
     if (url.length > 0) {
-      this.baseUrl = url.replace(/\/+$/, '');
+      this.baseUrl = url.replace(new RegExp('/+$'), '');
     }
   }
 
@@ -55,9 +55,11 @@ export class ApiClient {
       expectDataType: http.HttpDataType.STRING,
       connectTimeout: 20000,
       readTimeout: 45000,
-      usingCache: false,
-      extraData: hasBody ? JSON.stringify(body) : undefined
+      usingCache: false
     };
+    if (hasBody && body !== undefined) {
+      options.extraData = JSON.stringify(body);
+    }
     try {
       const res: http.HttpResponse = await req.request(fullUrl, options);
       const code: number = res.responseCode;
@@ -72,17 +74,23 @@ export class ApiClient {
       }
       return parsed;
     } catch (e) {
-      if (e instanceof ApiError) {
-        throw e;
-      }
       const msg: string = e instanceof Error ? e.message : String(e);
+      if (e instanceof ApiError) {
+        if (e.status === 401) {
+          SessionStore.setToken('');
+        }
+        throw new ApiError(msg, e.status);
+      }
       if (msg.indexOf('401') >= 0) {
         SessionStore.setToken('');
         throw new ApiError('登录已过期，请重新登录', 401);
       }
       throw new ApiError('网络连接失败：' + msg, 0);
     } finally {
-      req.destroy();
+      try {
+        req.destroy();
+      } catch (e) {
+      }
     }
   }
 
@@ -124,7 +132,10 @@ export class ApiClient {
       }
       throw new ApiError('图片数据格式错误');
     } finally {
-      req.destroy();
+      try {
+        req.destroy();
+      } catch (e) {
+      }
     }
   }
 

@@ -89,7 +89,7 @@ export function getBool(o: JsonObj, key: string, fallback: boolean = false): boo
 }
 
 export function hasKey(o: JsonObj, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(o, key);
+  return Object.keys(o).indexOf(key) >= 0;
 }
 
 export function getObj(o: JsonObj, key: string): JsonObj {

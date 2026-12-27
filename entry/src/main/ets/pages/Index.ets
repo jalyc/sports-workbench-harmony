@@ -1,7 +1,7 @@
-import { DEFAULT_NAV, NAV_ICON, PaletteColors, PALETTES } from '../common/Constants';
+import { DEFAULT_NAV, NAV_ICON, NavItem, PaletteColors, PALETTES } from '../common/Constants';
 import { colorsOf, resolveThemeMode } from '../common/Theme';
 import { JsonObj, getStr, getArr, getObj } from '../common/JsonUtil';
-import { AuthStatus, EventPlan, userFromJson } from '../data/Models';
+import { Activity, AuthStatus, EventPlan, userFromJson } from '../data/Models';
 import { SessionStore } from '../data/SessionStore';
 import { DataRepository } from '../data/DataRepository';
 import { ApiClient } from '../data/ApiClient';
@@ -39,7 +39,7 @@ struct Index {
   };
   @State dataVersion: number = 0;
   @State refreshing: boolean = false;
-  @State navItems: Array<{ key: string, label: string, icon: string }> = DEFAULT_NAV.slice();
+  @State navItems: Array<NavItem> = DEFAULT_NAV.slice();
   @State tabIdx: number = 0;
   @State toast: string = '';
   @State activeActivityId: string = '';
@@ -99,12 +99,11 @@ struct Index {
   private applyNavConfig(ui: JsonObj): void {
     const order: Array<string> = getStr(ui, 'nav_order', '').split(',').filter((s: string) => s.length > 0);
     const labels: JsonObj = getObj(ui, 'nav_labels');
-    const out: Array<{ key: string, label: string, icon: string }> = [];
-    const keys: Array<string> = order.length > 0 ? order : DEFAULT_NAV.map((n) => n.key);
+    const out: Array<NavItem> = [];
+    const keys: Array<string> = order.length > 0 ? order : DEFAULT_NAV.map((n: NavItem) => n.key);
     for (let i = 0; i < keys.length; i++) {
       const k: string = keys[i];
-      const def: { key: string, label: string, icon: string } | undefined =
-        DEFAULT_NAV.find((n) => n.key === k);
+      const def: NavItem | undefined = DEFAULT_NAV.find((n: NavItem) => n.key === k);
       if (def === undefined) {
         continue;
       }
@@ -144,18 +143,18 @@ struct Index {
   }
 
   @Builder
-  private TabItem(item: { key: string, label: string, icon: string }) {
+  TabItem(item: NavItem) {
     Column({ space: 2 }) {
       Text(item.icon).fontSize(18)
       Text(item.label).fontSize(10)
-        .fontColor(this.tabIdx === this.navItems.findIndex((x) => x.key === item.key)
+        .fontColor(this.tabIdx === this.navItems.findIndex((x: NavItem) => x.key === item.key)
           ? this.c.primary : this.c.sub)
     }
     .padding({ top: 4, bottom: 4 })
   }
 
   @Builder
-  private ViewFor(key: string) {
+  ViewFor(key: string) {
     if (key === 'overview') {
       OverviewView({
         c: this.c, version: this.dataVersion, uiConfig: DataRepository.getInstance().getUiConfig(),
@@ -165,7 +164,7 @@ struct Index {
           this.reportKind = kind;
           this.reportLabel = label;
         },
-        onOpenGear: (_gid: string) => { this.tabIdx = this.navItems.findIndex((x) => x.key === 'gear'); }
+        onOpenGear: (_gid: string) => { this.tabIdx = this.navItems.findIndex((x: NavItem) => x.key === 'gear'); }
       })
     } else if (key === 'analysis') {
       AnalysisView({
@@ -220,6 +219,14 @@ struct Index {
     }
   }
 
+  private activeActivity(): Activity | undefined {
+    const dash = DataRepository.getInstance().getDashboard();
+    if (dash === undefined) {
+      return undefined;
+    }
+    return dash.activities.find((a: Activity) => a.id === this.activeActivityId);
+  }
+
   onBackPress(): boolean {
     if (this.activeActivityId.length > 0) {
       this.activeActivityId = '';
@@ -252,11 +259,11 @@ struct Index {
         Column() {
           Refresh({ refreshing: $$this.refreshing }) {
             Tabs({ barPosition: BarPosition.End, index: this.tabIdx, controller: this.tabsController }) {
-              ForEach(this.navItems, (item: { key: string, label: string, icon: string }) => {
+              ForEach(this.navItems, (item: NavItem) => {
                 TabContent() {
                   this.ViewFor(item.key)
                 }.tabBar(this.TabItem(item))
-              }, (item: { key: string, label: string, icon: string }) => item.key)
+              }, (item: NavItem) => item.key)
             }
             .scrollable(false)
             .barBackgroundColor(this.c.card)
@@ -272,17 +279,13 @@ struct Index {
       }
 
       // 活动详情全屏覆盖
-      if (this.activeActivityId.length > 0) {
-        const dash = DataRepository.getInstance().getDashboard();
-        const act = dash === undefined ? undefined : dash.activities.find((a) => a.id === this.activeActivityId);
-        if (act !== undefined) {
-          ActivityDetailView({
-            c: this.c, activity: act,
-            gears: DataRepository.getInstance().getGears(),
-            onClose: () => { this.activeActivityId = ''; },
-            onReload: () => { void this.loadData(); }
-          })
-        }
+      if (this.activeActivityId.length > 0 && this.activeActivity() !== undefined) {
+        ActivityDetailView({
+          c: this.c, activity: this.activeActivity() as Activity,
+          gears: DataRepository.getInstance().getGears(),
+          onClose: () => { this.activeActivityId = ''; },
+          onReload: () => { void this.loadData(); }
+        })
       }
 
       // 训练计划详情弹窗
@@ -293,7 +296,7 @@ struct Index {
             onClose: () => { this.activePlan = undefined; },
             onEdit: () => {
               this.activePlan = undefined;
-              this.tabIdx = this.navItems.findIndex((x) => x.key === 'plans');
+              this.tabIdx = this.navItems.findIndex((x: NavItem) => x.key === 'plans');
             }
           })
         }

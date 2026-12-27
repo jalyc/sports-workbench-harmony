@@ -25,7 +25,7 @@ export function parsePlanDesc(desc: string): Array<PlanSection> {
       // 非三段式兜底：箭头链拆动作，建议/提示/注意归 Sig
       const sigRe: RegExp = new RegExp('^(建议|提示|注意|重点|Sig)');
       if (sigRe.test(raw)) {
-        out.push({ title: 'Sig建议', body: raw.replace(/^(建议|提示|注意|重点)[：:]\s*/, '') });
+        out.push({ title: 'Sig建议', body: raw.replace(new RegExp('^(建议|提示|注意|重点)[：:]\\s*'), '') });
       } else if (raw.indexOf('→') >= 0) {
         out.push({ title: '训练内容', body: raw });
       } else {

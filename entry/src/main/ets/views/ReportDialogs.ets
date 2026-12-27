@@ -45,17 +45,16 @@ export struct ReportDialog {
           Text('✕').fontSize(20).fontColor(this.c.sub).onClick(() => { this.onClose(); })
         }.width('100%')
 
-        const r: JsonObj = this.report();
         Row({ space: 8 }) {
-          KpiCell({ c: this.c, label: '总距离', value: fmtKm(getNum(r, 'dist')), unit: 'km' })
-          KpiCell({ c: this.c, label: '活动', value: fmtNum(getNum(r, 'count')), unit: '次' })
-          KpiCell({ c: this.c, label: '总时长', value: fmtDurClock(getNum(r, 'mins') * 60) })
+          KpiCell({ c: this.c, label: '总距离', value: fmtKm(getNum(this.report(), 'dist')), unit: 'km' })
+          KpiCell({ c: this.c, label: '活动', value: fmtNum(getNum(this.report(), 'count')), unit: '次' })
+          KpiCell({ c: this.c, label: '总时长', value: fmtDurClock(getNum(this.report(), 'mins') * 60) })
         }.width('100%')
 
         Row({ space: 8 }) {
-          KpiCell({ c: this.c, label: '平均心率', value: fmtNum(getNum(r, 'avg_hr')), unit: 'bpm' })
-          KpiCell({ c: this.c, label: '平均配速', value: fmtPace(getNum(r, 'avg_pace')) })
-          KpiCell({ c: this.c, label: '负荷', value: fmtNum(getNum(r, 'tss')), unit: 'TSS' })
+          KpiCell({ c: this.c, label: '平均心率', value: fmtNum(getNum(this.report(), 'avg_hr')), unit: 'bpm' })
+          KpiCell({ c: this.c, label: '平均配速', value: fmtPace(getNum(this.report(), 'avg_pace')) })
+          KpiCell({ c: this.c, label: '负荷', value: fmtNum(getNum(this.report(), 'tss')), unit: 'TSS' })
         }.width('100%')
 
         if (this.weeks().length > 0) {
@@ -65,11 +64,11 @@ export struct ReportDialog {
           }
         }
 
-        if (getStr(r, 'top_km_gear').length > 0) {
-          Text('跑量最多装备：' + getStr(r, 'top_km_gear')).fontSize(12).fontColor(this.c.sub)
+        if (getStr(this.report(), 'top_km_gear').length > 0) {
+          Text('跑量最多装备：' + getStr(this.report(), 'top_km_gear')).fontSize(12).fontColor(this.c.sub)
         }
-        if (getStr(r, 'top_pace_gear').length > 0) {
-          Text('配速最快装备：' + getStr(r, 'top_pace_gear')).fontSize(12).fontColor(this.c.sub)
+        if (getStr(this.report(), 'top_pace_gear').length > 0) {
+          Text('配速最快装备：' + getStr(this.report(), 'top_pace_gear')).fontSize(12).fontColor(this.c.sub)
         }
         Button('关闭').width('100%').height(40).backgroundColor(this.c.primary).fontColor('#FFFFFF')
           .onClick(() => { this.onClose(); })

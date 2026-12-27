@@ -7,9 +7,9 @@ export default class EntryAbility extends UIAbility {
   private static readonly DOMAIN: number = 0x1000;
   private static readonly TAG: string = 'SportsWorkbench';
 
-  async onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): Promise<void> {
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(EntryAbility.DOMAIN, EntryAbility.TAG, 'Ability onCreate');
-    await SessionStore.init(this.context);
+    void SessionStore.init(this.context);
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

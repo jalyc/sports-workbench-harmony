@@ -116,6 +116,13 @@ export interface WellnessPoint {
   raw: JsonObj;
 }
 
+export function wellnessFromJson(o: JsonObj): WellnessPoint {
+  return {
+    date: getStr(o, 'date'),
+    raw: o
+  };
+}
+
 export interface SportMeta {
   key: string;
   label: string;

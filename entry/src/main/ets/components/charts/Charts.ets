@@ -19,7 +19,10 @@ export struct BarChartCanvas {
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
 
   aboutToReuse(params: Record<string, Object>): void {
-    this.points = params['points'] as Array<ChartPoint> ?? [];
+    const v: Object | undefined = params['points'];
+    if (v !== undefined && Array.isArray(v)) {
+      this.points = v as Array<ChartPoint>;
+    }
   }
 
   private draw(): void {

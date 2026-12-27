@@ -32,19 +32,41 @@ export class FileService {
       const saveOpt: picker.DocumentSaveOptions = {
         newFileNames: [defaultName]
       };
-      const uris: Array<string> = await docPicker.save(saveOpt);
+      let uris: Array<string> = [];
+      try {
+        uris = await docPicker.save(saveOpt);
+      } catch (e) {
+        return '';
+      }
       if (uris.length === 0) {
         return '';
       }
-      const file: fs.File = fs.openSync(uris[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      let file: fs.File | undefined = undefined;
       try {
-        fs.writeSync(file.fd, buf);
+        file = fs.openSync(uris[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      } catch (e) {
+        return '';
+      }
+      if (file === undefined) {
+        return '';
+      }
+      const opened: fs.File = file;
+      try {
+        fs.writeSync(opened.fd, buf);
+      } catch (e) {
+        return '';
       } finally {
-        fs.closeSync(file);
+        try {
+          fs.closeSync(opened);
+        } catch (e) {
+        }
       }
       return defaultName;
     } finally {
-      req.destroy();
+      try {
+        req.destroy();
+      } catch (e) {
+      }
     }
   }
 }

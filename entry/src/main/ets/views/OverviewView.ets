@@ -1,7 +1,7 @@
 import { PaletteColors, SPORT_ICON } from '../common/Constants';
 import { fmtKm, fmtNum, fmtDurClock, fmtPace, fmtDateShort } from '../common/Format';
 import { JsonObj, getStr, getNum, getArr, getObj, getBool } from '../common/JsonUtil';
-import { Dashboard, Activity, EventPlan, WellnessPoint } from '../data/Models';
+import { Dashboard, Activity, EventPlan, WellnessPoint, eventFromJson, wellnessFromJson } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
 import { SectionTitle, KpiCell, StateBox, TagChip } from '../components/CommonComponents';
 import { BarChartCanvas, ChartPoint, LineChartCanvas } from '../components/charts/Charts';
@@ -150,8 +150,18 @@ export struct OverviewView {
     return out;
   }
 
+  private heroPlanSafe(): EventPlan {
+    const p: EventPlan | undefined = this.heroPlan();
+    return p === undefined ? eventFromJson({} as JsonObj) : p;
+  }
+
+  private wellnessSafe(): WellnessPoint {
+    const w: WellnessPoint | undefined = this.lastWellness();
+    return w === undefined ? wellnessFromJson({} as JsonObj) : w;
+  }
+
   @Builder
-  private HeroCard() {
+  HeroCard() {
     Column({ space: 8 }) {
       Row() {
         Text('今日训练').fontSize(12).fontColor(this.c.card)
@@ -160,15 +170,14 @@ export struct OverviewView {
         Text(getStr(this.uiConfig, 'site_name', '运动工作台')).fontSize(12).fontColor(this.c.card)
       }.width('100%')
       if (this.heroPlan() !== undefined) {
-        const p: EventPlan = this.heroPlan() as EventPlan;
-        Text(p.name).fontSize(19).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').maxLines(2)
-        Text(p.date + (p.time.length > 0 ? ' ' + p.time : '')).fontSize(12).fontColor('#E0E7FF')
-        if (p.description.length > 0) {
-          Text(p.description.split('\n')[0]).fontSize(12).fontColor('#E0E7FF').maxLines(2)
+        Text(this.heroPlanSafe().name).fontSize(19).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').maxLines(2)
+        Text(this.heroPlanSafe().date + (this.heroPlanSafe().time.length > 0 ? ' ' + this.heroPlanSafe().time : ''))
+          .fontSize(12).fontColor('#E0E7FF')
+        if (this.heroPlanSafe().description.length > 0) {
+          Text(this.heroPlanSafe().description.split('\n')[0]).fontSize(12).fontColor('#E0E7FF').maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         Text('查看详情 ›').fontSize(12).fontColor('#FFFFFF')
-          .onClick(() => { this.onOpenPlan(p); })
       } else {
         Text('今天没有安排训练课').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
         Text('保持节奏，安心恢复').fontSize(12).fontColor('#E0E7FF')
@@ -188,7 +197,7 @@ export struct OverviewView {
   }
 
   @Builder
-  private SportYearBar() {
+  SportYearBar() {
     Row({ space: 8 }) {
       Select(this.sportSelectOptions())
         .selected(0)
@@ -333,16 +342,15 @@ export struct OverviewView {
                     }
                   } else if (key === 'health') {
                     SectionTitle({ c: this.c, title: '健康快照' })
-                    const ws: WellnessPoint | undefined = this.lastWellness();
                     Row({ space: 10 }) {
-                      if (ws !== undefined && ws.weight !== undefined) {
-                        KpiCell({ c: this.c, label: '体重', value: fmtNum(ws.weight, 2), unit: 'kg' })
+                      if (this.wellnessSafe().weight !== undefined) {
+                        KpiCell({ c: this.c, label: '体重', value: fmtNum(this.wellnessSafe().weight ?? 0, 2), unit: 'kg' })
                       }
-                      if (ws !== undefined && ws.rhr !== undefined) {
-                        KpiCell({ c: this.c, label: '静息心率', value: fmtNum(ws.rhr), unit: 'bpm' })
+                      if (this.wellnessSafe().rhr !== undefined) {
+                        KpiCell({ c: this.c, label: '静息心率', value: fmtNum(this.wellnessSafe().rhr ?? 0), unit: 'bpm' })
                       }
-                      if (ws !== undefined && ws.steps !== undefined) {
-                        KpiCell({ c: this.c, label: '步数', value: fmtNum(ws.steps) })
+                      if (this.wellnessSafe().steps !== undefined) {
+                        KpiCell({ c: this.c, label: '步数', value: fmtNum(this.wellnessSafe().steps ?? 0) })
                       }
                     }.width('100%')
                   }

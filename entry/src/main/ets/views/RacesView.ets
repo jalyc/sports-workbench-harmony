@@ -1,6 +1,6 @@
 import { PaletteColors } from '../common/Constants';
 import { fmtKm, fmtNum, fmtDurClock, fmtDateCn } from '../common/Format';
-import { JsonObj, getStr, getNum, getBool, getArr } from '../common/JsonUtil';
+import { JsonObj, getStr, getNum, getBool, getArr, hasKey } from '../common/JsonUtil';
 import { Dashboard, Activity } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
 import { ApiClient } from '../data/ApiClient';
@@ -39,7 +39,7 @@ export struct RacesView {
     const out: Array<Activity> = [];
     for (let i = 0; i < d.activities.length; i++) {
       const a: Activity = d.activities[i];
-      const marked: boolean = a.race || Object.prototype.hasOwnProperty.call(d.races, a.id);
+      const marked: boolean = a.race || hasKey(d.races, a.id);
       if (!marked) {
         continue;
       }
@@ -73,7 +73,7 @@ export struct RacesView {
 
   private raceName(a: Activity): string {
     const d: Dashboard | undefined = this.dash;
-    if (d !== undefined && Object.prototype.hasOwnProperty.call(d.races, a.id)) {
+    if (d !== undefined && hasKey(d.races, a.id)) {
       return String(d.races[a.id]);
     }
     return a.name.length > 0 ? a.name : (fmtDateCn(a.date) + ' 赛事');
@@ -102,12 +102,10 @@ export struct RacesView {
   }
 
   @Builder
-  private RaceCard(a: Activity) {
-    const imgs: Array<JsonObj> = getArr(a.raw, 'race_images');
+  RaceCard(a: Activity) {
     Column({ space: 8 }) {
       Row({ space: 10 }) {
-        if (imgs.length > 0) {
-          const first: JsonObj = imgs[0];
+        if (getArr(a.raw, 'race_images').length > 0) {
           AuthImage({
             c: this.c,
             path: '/api/activity/race-image/' + encodeURIComponent(a.id) + '/certificate/thumb',

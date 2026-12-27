@@ -43,6 +43,10 @@ export struct GearView {
     this.loaded = true;
   }
 
+  private selectedObj(): JsonObj {
+    return this.selected === undefined ? ({} as JsonObj) : (this.selected as JsonObj);
+  }
+
   private visibleGears(): Array<JsonObj> {
     if (this.filter === '全部') {
       return this.gears;
@@ -173,12 +177,11 @@ export struct GearView {
         Scroll() {
           Column({ space: 12 }) {
             ForEach(this.visibleGears(), (g: JsonObj) => {
-              const gid: string = getStr(g, 'id');
               Column({ space: 8 }) {
                 Row({ space: 12 }) {
                   AuthImage({
                     c: this.c,
-                    path: getBool(g, 'has_image') ? '/api/gear/image/' + encodeURIComponent(gid) : '',
+                    path: getBool(g, 'has_image') ? '/api/gear/image/' + encodeURIComponent(getStr(g, 'id')) : '',
                     imgWidth: 64, imgHeight: 64, radius: 12
                   })
                   Column({ space: 4 }) {
@@ -195,7 +198,7 @@ export struct GearView {
                   }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                   Column({ space: 4 }) {
                     Text('📷').fontSize(18).fontColor(this.c.primary)
-                      .onClick(() => { void this.uploadImage(gid); })
+                      .onClick(() => { void this.uploadImage(getStr(g, 'id')); })
                     Text('✏️').fontSize(16).onClick(() => { this.openEdit(g); })
                   }
                 }.width('100%')
@@ -221,32 +224,31 @@ export struct GearView {
 
       // 装备详情弹层
       if (this.selected !== undefined) {
-        const g: JsonObj = this.selected as JsonObj;
         Column() {
           Scroll() {
             Column({ space: 10 }) {
-              Text(getStr(g, 'name')).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.c.ink)
+              Text(getStr(this.selectedObj(), 'name')).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.c.ink)
               Row({ space: 8 }) {
-                KpiCell({ c: this.c, label: '总距离', value: fmtKm(getNum(g, 'km')), unit: 'km' })
-                KpiCell({ c: this.c, label: '使用时数', value: fmtDurHm(getNum(g, 'hours') * 3600) })
-                KpiCell({ c: this.c, label: '次数', value: fmtNum(getNum(g, 'session_count')) })
+                KpiCell({ c: this.c, label: '总距离', value: fmtKm(getNum(this.selectedObj(), 'km')), unit: 'km' })
+                KpiCell({ c: this.c, label: '使用时数', value: fmtDurHm(getNum(this.selectedObj(), 'hours') * 3600) })
+                KpiCell({ c: this.c, label: '次数', value: fmtNum(getNum(this.selectedObj(), 'session_count')) })
               }.width('100%')
-              if (getStr(g, 'purchased').length > 0) {
-                Text('购入：' + fmtDateCn(getStr(g, 'purchased')) + ' · 服役 ' + fmtNum(getNum(g, 'days')) + ' 天')
+              if (getStr(this.selectedObj(), 'purchased').length > 0) {
+                Text('购入：' + fmtDateCn(getStr(this.selectedObj(), 'purchased')) + ' · 服役 ' + fmtNum(getNum(this.selectedObj(), 'days')) + ' 天')
                   .fontSize(12).fontColor(this.c.sub)
               }
-              if (getNum(g, 'fastest_pace') > 0) {
-                Text('最快配速：' + fmtPace(getNum(g, 'fastest_pace')) + '/km（' + fmtKm(getNum(g, 'fastest_km')) + ' km）')
+              if (getNum(this.selectedObj(), 'fastest_pace') > 0) {
+                Text('最快配速：' + fmtPace(getNum(this.selectedObj(), 'fastest_pace')) + '/km（' + fmtKm(getNum(this.selectedObj(), 'fastest_km')) + ' km）')
                   .fontSize(13).fontColor(this.c.primary)
               }
-              if (getStr(g, 'notes').length > 0) {
-                Text('备注：' + getStr(g, 'notes')).fontSize(12).fontColor(this.c.sub)
+              if (getStr(this.selectedObj(), 'notes').length > 0) {
+                Text('备注：' + getStr(this.selectedObj(), 'notes')).fontSize(12).fontColor(this.c.sub)
               }
               Row({ space: 10 }) {
                 Button('编辑').layoutWeight(1).backgroundColor(this.c.primarySoft).fontColor(this.c.primary)
-                  .onClick(() => { this.openEdit(g); })
+                  .onClick(() => { this.openEdit(this.selectedObj()); })
                 Button('更换照片').layoutWeight(1).backgroundColor(this.c.primarySoft).fontColor(this.c.primary)
-                  .onClick(() => { void this.uploadImage(getStr(g, 'id')); })
+                  .onClick(() => { void this.uploadImage(getStr(this.selectedObj(), 'id')); })
                 Button('关闭').layoutWeight(1).backgroundColor(this.c.primary).fontColor('#FFFFFF')
                   .onClick(() => { this.selected = undefined; })
               }.width('100%')
