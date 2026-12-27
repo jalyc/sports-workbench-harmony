@@ -147,7 +147,7 @@ struct Index {
     this.refreshing = false;
   }
 
-  private tabIndex(key: string): number {
+  private tabIndexOf(key: string): number {
     for (let i = 0; i < this.navItems.length; i++) {
       if (this.navItems[i].key === key) {
         return i;
@@ -170,11 +170,11 @@ struct Index {
   TabItem(item: NavItem) {
     Text(item.icon + ' ' + item.label)
       .fontSize(13).fontWeight(FontWeight.Bold)
-      .fontColor(this.tabIdx === this.tabIndex(item.key) ? '#FFFFFF' : this.c.ink2)
+      .fontColor(this.tabIdx === this.tabIndexOf(item.key) ? '#FFFFFF' : this.c.ink2)
       .padding({ left: 17, right: 17, top: 10, bottom: 10 })
       .borderRadius(999)
-      .backgroundColor(this.tabIdx === this.tabIndex(item.key) ? this.c.indigo : '#00000000')
-      .linearGradient({ angle: 120, colors: this.navGradient(this.tabIdx === this.tabIndex(item.key)) })
+      .backgroundColor(this.tabIdx === this.tabIndexOf(item.key) ? this.c.indigo : '#00000000')
+      .linearGradient({ angle: 120, colors: this.navGradient(this.tabIdx === this.tabIndexOf(item.key)) })
       .margin({ right: 8 })
   }
 
