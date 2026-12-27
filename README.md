@@ -23,7 +23,9 @@
 
 ```
 AppScope/app.json5                  应用全局配置（bundleName: com.lyc.sportswb）
-build-profile.json5                 SDK 26.0.1 / runtimeOS HarmonyOS
+build-profile.json5                 compatibleSdkVersion 26.0.1 / runtimeOS HarmonyOS
+hvigor/hvigor-config.json5          Hvigor 构建配置（modelVersion 6.0.1）
+hvigorfile.ts                       工程级构建脚本
 entry/src/main/module.json5         EntryAbility + INTERNET 权限
 entry/src/main/resources/           图标、字符串、颜色、main_pages
 entry/src/main/ets/
@@ -66,7 +68,7 @@ entry/src/main/ets/
 
 1. 安装 **DevEco Studio 26.0.1 Release**（仅支持 Windows 10/11 或 macOS；Linux 沙盒无法运行 IDE 与编译器）。
 2. 打开本仓库根目录，等待 ohpm 依赖同步完成。
-3. 检查 `File > Project Structure > Project`：`compatibleSdkVersion` / `targetSdkVersion` / `compileSdkVersion` 均为 `26.0.1`，`modelVersion` 为 `6.0.1`。
+3. 检查 `File > Project Structure > Project`：`compatibleSdkVersion` 为 `26.0.1`，`hvigor/hvigor-config.json5` 与 `oh-package.json5` 的 `modelVersion` 为 `6.0.1`；若出现「核心配置已被修改」提示，点 **立即同步** 让 IDE 自动补齐依赖。
 4. 登录华为开发者账号，`File > Project Structure > Signing Configs` 勾选 **Automatically generate signature**。
 5. 连接 HarmonyOS 26 真机（或 26.0.1 模拟器），点击运行安装 `.hap`。
 6. 首次打开填写 `admin` 与密码登录；若服务器尚未初始化，走「创建并进入」流程。

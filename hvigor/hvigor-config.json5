@@ -2,8 +2,7 @@
   "modelVersion": "6.0.1",
   "dependencies": {},
   "execution": {
-    "analyze": "normal",
-    "checkHvigorPlugin": true
+    "analyze": "normal"
   },
   "logging": {
     "level": "info"
