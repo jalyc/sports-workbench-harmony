@@ -143,10 +143,10 @@ export struct OverviewView {
     const key: string = this.sportKey;
     const hit: Object | undefined = d.bySport[key];
     if (hit !== undefined && hit !== null && typeof hit === 'object') {
-      return asJsonObj(hit);
+      return this.asJsonObj(hit);
     }
     const allHit: Object | undefined = d.bySport['ALL'];
-    return allHit === undefined ? ({} as JsonObj) : asJsonObj(allHit);
+    return allHit === undefined ? ({} as JsonObj) : this.asJsonObj(allHit);
   }
 
   /** 与网页版 activeYears 一致：桶级 years，空则顶层 years */
@@ -376,7 +376,7 @@ export struct OverviewView {
     if (pick === undefined || pick === null || typeof pick !== 'object') {
       pick = bPb;
     }
-    return pick === undefined || pick === null ? ({} as JsonObj) : asJsonObj(pick);
+    return pick === undefined || pick === null ? ({} as JsonObj) : this.asJsonObj(pick);
   }
 
   private bestObj(): JsonObj {
