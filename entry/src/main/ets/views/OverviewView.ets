@@ -996,7 +996,7 @@ export struct OverviewView {
 
   private footerText(): string {
     const d: Dashboard | undefined = this.dash;
-    return '数据更新于 ' + (d === undefined ? '--' : getStr(d, 'generated', '--')) + ' · 双向同步 intervals.icu';
+    return '数据更新于 ' + (d === undefined || d.generated.length === 0 ? '--' : d.generated) + ' · 双向同步 intervals.icu';
   }
 
   @Builder

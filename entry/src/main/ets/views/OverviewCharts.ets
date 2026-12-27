@@ -1,3 +1,5 @@
+import { PaletteColors } from '../common/Constants';
+
 /** 首页专用原生 Canvas 图：每月里程柱图、每周里程柱图、训练状态三曲线、身体状态迷你柱 */
 
 /** 两个 #RRGGBB 颜色线性插值（避免依赖 CanvasGradient API，保证 ArkTS 严格模式编译稳定） */
