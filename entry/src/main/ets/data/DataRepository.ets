@@ -76,7 +76,6 @@ export class DataRepository {
           continue;
         }
         if (AUTH_WEIGHT_HIDE.indexOf(id) >= 0) {
-          row['weight'] = null as Object;
           continue;
         }
         if (id < AUTH_WEIGHT_START || id > AUTH_WEIGHT_END) {
@@ -84,8 +83,6 @@ export class DataRepository {
         }
         if (hasKey(AUTH_WEIGHT_MAP, id)) {
           row['weight'] = AUTH_WEIGHT_MAP[id];
-        } else {
-          row['weight'] = null as Object;
         }
       }
     };
@@ -225,9 +222,16 @@ export class DataRepository {
       date: getStr(ll, 'date'), ctl: getNum(ll, 'ctl'), atl: getNum(ll, 'atl'), tsb: getNum(ll, 'tsb')
     };
     const toWell = (o: JsonObj, key: string): WellnessPoint => {
-      const w: WellnessPoint = { date: getStr(o, key), raw: o };
-      if (hasKey(o, 'weight') && o['weight'] !== null) {
-        w.weight = getNum(o, 'weight');
+      const id: string = getStr(o, key);
+      const w: WellnessPoint = { date: id, raw: o };
+      if (AUTH_WEIGHT_HIDE.indexOf(id) < 0) {
+        if (id >= AUTH_WEIGHT_START && id <= AUTH_WEIGHT_END) {
+          if (hasKey(AUTH_WEIGHT_MAP, id)) {
+            w.weight = AUTH_WEIGHT_MAP[id];
+          }
+        } else if (hasKey(o, 'weight') && o['weight'] !== null) {
+          w.weight = getNum(o, 'weight');
+        }
       }
       if (hasKey(o, 'rhr') && o['rhr'] !== null) {
         w.rhr = getNum(o, 'rhr');

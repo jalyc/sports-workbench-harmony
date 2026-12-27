@@ -62,6 +62,8 @@ export class FileService {
         }
       }
       return defaultName;
+    } catch (e) {
+      return '';
     } finally {
       try {
         req.destroy();

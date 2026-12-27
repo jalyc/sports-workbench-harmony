@@ -131,6 +131,12 @@ export class ApiClient {
         return res.result as ArrayBuffer;
       }
       throw new ApiError('图片数据格式错误');
+    } catch (e) {
+      if (e instanceof ApiError) {
+        throw new ApiError(e.message, e.status);
+      }
+      const msg: string = e instanceof Error ? e.message : String(e);
+      throw new ApiError('图片加载失败：' + msg, 0);
     } finally {
       try {
         req.destroy();

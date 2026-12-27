@@ -31,6 +31,11 @@ export struct GearView {
   @State fNotes: string = '';
 
   aboutToAppear(): void {
+    this.onVersion();
+  }
+
+  private onVersion(): void {
+    this.loaded = false;
     void this.load();
   }
 
