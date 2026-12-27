@@ -174,8 +174,9 @@ export class DataRepository {
 
   async loadPlans(): Promise<Array<EventPlan>> {
     const r: JsonObj = await ApiClient.getInstance().get('/api/plans');
-    const arr: Array<JsonObj> = getArr(r, 'events');
-    const out: Array<JsonObj> = arr.length > 0 ? arr : getArr(getObj(r, 'data'), 'events');
+    const arr: Array<JsonObj> = getArr(r, 'plans');
+    const evs: Array<JsonObj> = getArr(r, 'events');
+    const out: Array<JsonObj> = arr.length > 0 ? arr : (evs.length > 0 ? evs : getArr(getObj(r, 'data'), 'events'));
     const plans: Array<EventPlan> = [];
     for (let i = 0; i < out.length; i++) {
       plans.push(eventFromJson(out[i]));

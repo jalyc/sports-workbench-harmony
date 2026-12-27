@@ -147,15 +147,35 @@ struct Index {
     this.refreshing = false;
   }
 
+  private tabIndex(key: string): number {
+    for (let i = 0; i < this.navItems.length; i++) {
+      if (this.navItems[i].key === key) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** 网页版 .nav-btn.active 的 linear-gradient(120deg, var(--indigo), var(--violet)) */
+  private navGradient(active: boolean): Array<[ResourceColor, number]> {
+    if (active) {
+      const out: Array<[ResourceColor, number]> = [[this.c.indigo, 0], [this.c.violet, 1]];
+      return out;
+    }
+    const none: Array<[ResourceColor, number]> = [['#00000000', 0], ['#00000000', 1]];
+    return none;
+  }
+
   @Builder
   TabItem(item: NavItem) {
-    Column({ space: 2 }) {
-      Text(item.icon).fontSize(18)
-      Text(item.label).fontSize(10)
-        .fontColor(this.tabIdx === this.navItems.findIndex((x: NavItem) => x.key === item.key)
-          ? this.c.primary : this.c.sub)
-    }
-    .padding({ top: 4, bottom: 4 })
+    Text(item.icon + ' ' + item.label)
+      .fontSize(13).fontWeight(FontWeight.Bold)
+      .fontColor(this.tabIdx === this.tabIndex(item.key) ? '#FFFFFF' : this.c.ink2)
+      .padding({ left: 17, right: 17, top: 10, bottom: 10 })
+      .borderRadius(999)
+      .backgroundColor(this.tabIdx === this.tabIndex(item.key) ? this.c.indigo : '#00000000')
+      .linearGradient({ angle: 120, colors: this.navGradient(this.tabIdx === this.tabIndex(item.key)) })
+      .margin({ right: 8 })
   }
 
   @Builder
@@ -263,16 +283,17 @@ struct Index {
       } else {
         Column() {
           Refresh({ refreshing: $$this.refreshing }) {
-            Tabs({ barPosition: BarPosition.End, index: this.tabIdx, controller: this.tabsController }) {
+            Tabs({ barPosition: BarPosition.Start, index: this.tabIdx, controller: this.tabsController }) {
               ForEach(this.navItems, (item: NavItem) => {
                 TabContent() {
                   this.ViewFor(item.key)
                 }.tabBar(this.TabItem(item))
               }, (item: NavItem) => item.key)
             }
+            .barMode(BarMode.Scrollable)
             .scrollable(false)
-            .barBackgroundColor(this.c.card)
-            .barHeight(56)
+            .barBackgroundColor('#00000000')
+            .barHeight(60)
             .onChange((idx: number) => { this.tabIdx = idx; })
             .width('100%')
             .layoutWeight(1)

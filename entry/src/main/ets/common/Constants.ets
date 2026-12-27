@@ -59,9 +59,14 @@ export const SPORT_ICON: Record<string, string> = {
   'Basketball': '🏀', 'Football': '⚽', 'Yoga': '🧘', 'Crossfit': '🔥'
 };
 
-export type PaletteKey = 'indigo' | 'violet' | 'cyan' | 'emerald' | 'rose';
+export type PaletteKey = 'indigo' | 'forest' | 'sunset' | 'ocean' | 'rose';
 
+/**
+ * 与网页版 static/index.html `:root` CSS 变量一一对应（1:1 复刻色彩体系）。
+ * primary=--indigo、accent=--violet、bg2=--bg2、sub=--ink2 等为旧字段的映射别名。
+ */
 export interface PaletteColors {
+  // 旧字段（兼容既有视图）
   primary: string;
   primarySoft: string;
   primaryDeep: string;
@@ -72,38 +77,114 @@ export interface PaletteColors {
   ink: string;
   sub: string;
   line: string;
+  // 网页版 CSS 变量全套
+  bg2: string;
+  card2: string;
+  ink2: string;
+  ink3: string;
+  indigo: string;
+  indigoLt: string;
+  indigoDeep: string;
+  indigoSoft: string;
+  indigoBg: string;
+  violet: string;
+  violetLt: string;
+  violetDeep: string;
+  violetSoft: string;
+  violetBg: string;
+  cyan: string;
+  cyanLt: string;
+  cyanDeep: string;
+  cyanSoft: string;
+  cyanBg: string;
+  green: string;
+  greenSoft: string;
+  orange: string;
+  orangeDeep: string;
+  orangeSoft: string;
+  orangeBg: string;
+  red: string;
+  redSoft: string;
+  pink: string;
+  pinkSoft: string;
+  pinkDeep: string;
+  pinkBg: string;
 }
 
+/** 与网页版 5 套浅色配色模板（data-palette）完全一致的取值 */
 export const PALETTES: Record<string, PaletteColors> = {
   'indigo': {
-    primary: '#4F46E5', primarySoft: '#EEF2FF', primaryDeep: '#312E81',
-    accent: '#06B6D4', accentSoft: '#ECFEFF', bg: '#F6F7FB', card: '#FFFFFF',
-    ink: '#1E1B4B', sub: '#64748B', line: '#E5E7EB'
+    bg: '#eef2f9', bg2: '#e6ecf7', card: '#ffffff', card2: '#f8fafc',
+    ink: '#0f172a', ink2: '#475569', ink3: '#94a3b8', line: '#e8edf5',
+    primary: '#6366f1', primarySoft: '#eef2ff', primaryDeep: '#4338ca',
+    accent: '#8b5cf6', accentSoft: '#f5f3ff',
+    indigo: '#6366f1', indigoLt: '#818cf8', indigoDeep: '#4338ca', indigoSoft: '#eef2ff', indigoBg: '#c7d2fe',
+    violet: '#8b5cf6', violetLt: '#a78bfa', violetDeep: '#6d28d9', violetSoft: '#f5f3ff', violetBg: '#ddd6fe',
+    cyan: '#06b6d4', cyanLt: '#22d3ee', cyanDeep: '#0e7490', cyanSoft: '#ecfeff', cyanBg: '#a5f3fc',
+    green: '#10b981', greenSoft: '#ecfdf5', orange: '#f59e0b', orangeDeep: '#c2620a',
+    orangeSoft: '#fffbeb', orangeBg: '#fed7aa', red: '#ef4444', redSoft: '#fef2f2',
+    pink: '#ec4899', pinkSoft: '#fdf2f8', pinkDeep: '#be185d', pinkBg: '#fbcfe8', sub: '#475569'
   },
-  'violet': {
-    primary: '#7C3AED', primarySoft: '#F5F3FF', primaryDeep: '#4C1D95',
-    accent: '#EC4899', accentSoft: '#FDF2F8', bg: '#F8F6FC', card: '#FFFFFF',
-    ink: '#2E1065', sub: '#64748B', line: '#E9E4F5'
+  'forest': {
+    bg: '#eef7f2', bg2: '#dff0e6', card: '#ffffff', card2: '#f8fafc',
+    ink: '#0f172a', ink2: '#475569', ink3: '#94a3b8', line: '#e8edf5',
+    primary: '#059669', primarySoft: '#ecfdf5', primaryDeep: '#047857',
+    accent: '#0d9488', accentSoft: '#f0fdfa',
+    indigo: '#059669', indigoLt: '#34d399', indigoDeep: '#047857', indigoSoft: '#ecfdf5', indigoBg: '#a7f3d0',
+    violet: '#0d9488', violetLt: '#2dd4bf', violetDeep: '#0f766e', violetSoft: '#f0fdfa', violetBg: '#99f6e4',
+    cyan: '#14b8a6', cyanLt: '#22d3ee', cyanDeep: '#0f766e', cyanSoft: '#ecfeff', cyanBg: '#a5f3fc',
+    green: '#10b981', greenSoft: '#ecfdf5', orange: '#f59e0b', orangeDeep: '#c2620a',
+    orangeSoft: '#fffbeb', orangeBg: '#fed7aa', red: '#ef4444', redSoft: '#fef2f2',
+    pink: '#ec4899', pinkSoft: '#fdf2f8', pinkDeep: '#be185d', pinkBg: '#fbcfe8', sub: '#475569'
   },
-  'cyan': {
-    primary: '#0891B2', primarySoft: '#ECFEFF', primaryDeep: '#164E63',
-    accent: '#6366F1', accentSoft: '#EEF2FF', bg: '#F4FAFC', card: '#FFFFFF',
-    ink: '#083344', sub: '#64748B', line: '#DCEEF3'
+  'sunset': {
+    bg: '#fdf6ee', bg2: '#fbead9', card: '#ffffff', card2: '#f8fafc',
+    ink: '#0f172a', ink2: '#475569', ink3: '#94a3b8', line: '#e8edf5',
+    primary: '#ea580c', primarySoft: '#fff7ed', primaryDeep: '#c2410c',
+    accent: '#f97316', accentSoft: '#fff7ed',
+    indigo: '#ea580c', indigoLt: '#fb923c', indigoDeep: '#c2410c', indigoSoft: '#fff7ed', indigoBg: '#fed7aa',
+    violet: '#f97316', violetLt: '#fdba74', violetDeep: '#ea580c', violetSoft: '#fff7ed', violetBg: '#ffedd5',
+    cyan: '#f59e0b', cyanLt: '#fbbf24', cyanDeep: '#b45309', cyanSoft: '#fffbeb', cyanBg: '#fde68a',
+    green: '#10b981', greenSoft: '#ecfdf5', orange: '#f59e0b', orangeDeep: '#c2620a',
+    orangeSoft: '#fffbeb', orangeBg: '#fed7aa', red: '#ef4444', redSoft: '#fef2f2',
+    pink: '#ec4899', pinkSoft: '#fdf2f8', pinkDeep: '#be185d', pinkBg: '#fbcfe8', sub: '#475569'
   },
-  'emerald': {
-    primary: '#059669', primarySoft: '#ECFDF5', primaryDeep: '#064E3B',
-    accent: '#0EA5E9', accentSoft: '#F0F9FF', bg: '#F4FBF7', card: '#FFFFFF',
-    ink: '#064E3B', sub: '#64748B', line: '#DCEFE6'
+  'ocean': {
+    bg: '#eef5fd', bg2: '#dceafb', card: '#ffffff', card2: '#f8fafc',
+    ink: '#0f172a', ink2: '#475569', ink3: '#94a3b8', line: '#e8edf5',
+    primary: '#2563eb', primarySoft: '#eff6ff', primaryDeep: '#1d4ed8',
+    accent: '#4f46e5', accentSoft: '#eef2ff',
+    indigo: '#2563eb', indigoLt: '#60a5fa', indigoDeep: '#1d4ed8', indigoSoft: '#eff6ff', indigoBg: '#bfdbfe',
+    violet: '#4f46e5', violetLt: '#818cf8', violetDeep: '#4338ca', violetSoft: '#eef2ff', violetBg: '#c7d2fe',
+    cyan: '#0891b2', cyanLt: '#22d3ee', cyanDeep: '#0e7490', cyanSoft: '#ecfeff', cyanBg: '#a5f3fc',
+    green: '#10b981', greenSoft: '#ecfdf5', orange: '#f59e0b', orangeDeep: '#c2620a',
+    orangeSoft: '#fffbeb', orangeBg: '#fed7aa', red: '#ef4444', redSoft: '#fef2f2',
+    pink: '#ec4899', pinkSoft: '#fdf2f8', pinkDeep: '#be185d', pinkBg: '#fbcfe8', sub: '#475569'
   },
   'rose': {
-    primary: '#E11D48', primarySoft: '#FFF1F2', primaryDeep: '#881337',
-    accent: '#F59E0B', accentSoft: '#FFFBEB', bg: '#FDF6F7', card: '#FFFFFF',
-    ink: '#4C0519', sub: '#64748B', line: '#F3E2E6'
+    bg: '#fdf0f5', bg2: '#fae4ee', card: '#ffffff', card2: '#f8fafc',
+    ink: '#0f172a', ink2: '#475569', ink3: '#94a3b8', line: '#e8edf5',
+    primary: '#db2777', primarySoft: '#fdf2f8', primaryDeep: '#be185d',
+    accent: '#c026d3', accentSoft: '#fdf4ff',
+    indigo: '#db2777', indigoLt: '#f472b6', indigoDeep: '#be185d', indigoSoft: '#fdf2f8', indigoBg: '#fbcfe8',
+    violet: '#c026d3', violetLt: '#e879f9', violetDeep: '#a21caf', violetSoft: '#fdf4ff', violetBg: '#f5d0fe',
+    cyan: '#ec4899', cyanLt: '#f472b6', cyanDeep: '#be185d', cyanSoft: '#fdf2f8', cyanBg: '#fbcfe8',
+    green: '#10b981', greenSoft: '#ecfdf5', orange: '#f59e0b', orangeDeep: '#c2620a',
+    orangeSoft: '#fffbeb', orangeBg: '#fed7aa', red: '#ef4444', redSoft: '#fef2f2',
+    pink: '#ec4899', pinkSoft: '#fdf2f8', pinkDeep: '#be185d', pinkBg: '#fbcfe8', sub: '#475569'
   }
 };
 
+/** 与网页版 html[data-theme="dark"] 完全一致的深色配色 */
 export const DARK_COLORS: PaletteColors = {
-  primary: '#818CF8', primarySoft: '#1E1B4B', primaryDeep: '#C7D2FE',
-  accent: '#22D3EE', accentSoft: '#164E63', bg: '#0F172A', card: '#1E293B',
-  ink: '#F1F5F9', sub: '#94A3B8', line: '#334155'
+  bg: '#0b1020', bg2: '#11182c', card: '#151d33', card2: '#1b2540',
+  ink: '#e8eefc', ink2: '#a9b6d4', ink3: '#647292', line: '#243150',
+  primary: '#6366f1', primarySoft: '#1e2550', primaryDeep: '#a5b4fc',
+  accent: '#8b5cf6', accentSoft: '#2a2150',
+  indigo: '#6366f1', indigoLt: '#a5b4fc', indigoDeep: '#a5b4fc', indigoSoft: '#1e2550', indigoBg: '#2a3070',
+  violet: '#8b5cf6', violetLt: '#c4b5fd', violetDeep: '#c4b5fd', violetSoft: '#2a2150', violetBg: '#382a6b',
+  cyan: '#06b6d4', cyanLt: '#67e8f9', cyanDeep: '#67e8f9', cyanSoft: '#12303a', cyanBg: '#10414f',
+  green: '#10b981', greenSoft: '#12362c', orange: '#f59e0b', orangeDeep: '#fcd34d',
+  orangeSoft: '#3a2e12', orangeBg: '#54390f', red: '#ef4444', redSoft: '#3a1c22',
+  pink: '#ec4899', pinkSoft: '#3d152b', pinkDeep: '#f9a8d4', pinkBg: '#701c4e', sub: '#a9b6d4'
 };
