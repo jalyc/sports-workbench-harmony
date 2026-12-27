@@ -8,7 +8,8 @@ import { fmtNum, filterRecentDays } from '../common/Format';
 import { JsonObj, getStr, getNum, getArr, getObj, asObj } from '../common/JsonUtil';
 import { Dashboard, LoadPoint } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
-import { StateBox, WBarItem, WBarRows, WMetricSwitch, WPanelHead, WScaleLegend,
+import { StateBox } from '../components/CommonComponents';
+import { WBarItem, WBarRows, WMetricSwitch, WPanelHead, WScaleLegend,
   WSecTitle, WB, metricColor } from '../components/WebStyle';
 import { LdCurvesCanvas, LdDualCanvas, LdPieCanvas, PieSlice } from '../components/charts/LoadCharts';
 import { AiCard } from '../components/AiCard';

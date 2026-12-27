@@ -8,7 +8,8 @@ import { fmtNum, fmtDurHm } from '../common/Format';
 import { JsonObj, getStr, getNum, getArr, getObj, asObj } from '../common/JsonUtil';
 import { Activity, Dashboard } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
-import { StateBox, WActRow, WBarItem, WBarRows, WDistItem, WDistRows, WMetricSwitch,
+import { StateBox } from '../components/CommonComponents';
+import { WActRow, WBarItem, WBarRows, WDistItem, WDistRows, WMetricSwitch,
   WPanelHead, WSecTitle, WB, rangeColor } from '../components/WebStyle';
 import { AiCard } from '../components/AiCard';
 

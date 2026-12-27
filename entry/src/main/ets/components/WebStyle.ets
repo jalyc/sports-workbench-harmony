@@ -7,7 +7,25 @@ import { fmtNum, fmtDurHm } from '../common/Format';
 import { Activity } from '../data/Models';
 
 /** 网页版色板（对应 CSS 变量） */
-export const WB = {
+export interface WebColors {
+  indigo: string;
+  indigoLt: string;
+  indigoSoft: string;
+  indigoDeep: string;
+  violet: string;
+  cyan: string;
+  cyanLt: string;
+  green: string;
+  orange: string;
+  red: string;
+  pink: string;
+  ink2: string;
+  ink3: string;
+  line: string;
+  card2: string;
+}
+
+export const WB: WebColors = {
   indigo: '#6366F1', indigoLt: '#818CF8', indigoSoft: '#EEF2FF', indigoDeep: '#312E81',
   violet: '#8B5CF6', cyan: '#06B6D4', cyanLt: '#22D3EE', green: '#10B981',
   orange: '#F97316', red: '#EF4444', pink: '#EC4899',
@@ -137,7 +155,7 @@ export function WBarRows(p: WBarRowsParams) {
           }
           .width('100%')
           .layoutWeight(1)
-          .justifyContent(FlexAlign.End)
+          .alignContent(Alignment.Bottom)
           Text(it.label).fontSize(10).fontColor(WB.ink3).fontWeight(FontWeight.Medium)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
