@@ -394,7 +394,7 @@ export struct HeroView {
     Column({ space: 18 }) {
       // .hero-top：头像 + 昵称 + 签名 + 工具按钮
       Row({ space: 12 }) {
-        AuthImage({ c: this.c, path: '/api/avatar', imgWidth: 48, imgHeight: 48, radius: 19 })
+        AuthImage({ c: this.c, path: '/api/avatar?t=' + String(this.version), imgWidth: 48, imgHeight: 48, radius: 19 })
         Column({ space: 4 }) {
           Text(this.brandTitle()).fontSize(21).fontWeight(FontWeight.Bolder).fontColor('#FFFFFF')
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })

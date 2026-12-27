@@ -9,17 +9,25 @@ export function colorsOf(paletteKey: string, dark: boolean): PaletteColors {
   return c === undefined ? PALETTES['indigo'] : c;
 }
 
-export function isAutoDarkNow(): boolean {
+/** 夜间时段判断：支持后台配置的 dark_start / dark_end（默认 22 / 6），支持跨零点 */
+export function isAutoDarkNow(startHour: number = 22, endHour: number = 6): boolean {
   const h: number = new Date().getHours();
-  return h >= 22 || h < 6;
+  if (startHour === endHour) {
+    return false;
+  }
+  if (startHour > endHour) {
+    return h >= startHour || h < endHour;
+  }
+  return h >= startHour && h < endHour;
 }
 
-export function resolveThemeMode(mode: string): boolean {
+/** 解析深色模式：dark / light / auto（按可配置夜间时段） */
+export function resolveThemeMode(mode: string, startHour: number = 22, endHour: number = 6): boolean {
   if (mode === 'dark') {
     return true;
   }
   if (mode === 'light') {
     return false;
   }
-  return isAutoDarkNow();
+  return isAutoDarkNow(startHour, endHour);
 }

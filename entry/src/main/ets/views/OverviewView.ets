@@ -2,6 +2,7 @@ import { PaletteColors, SPORT_ICON } from '../common/Constants';
 import { fmtNum, fmtDurClock } from '../common/Format';
 import { JsonObj, getStr, getStrArr, getNum, getArr, getObj, getBool } from '../common/JsonUtil';
 import { Dashboard, Activity, EventPlan, WellnessPoint } from '../data/Models';
+import { GearViewResult, allViewGear, sportViewGear, gearActiveRuleLabel } from '../common/GearRules';
 import { DataRepository } from '../data/DataRepository';
 import { StateBox } from '../components/CommonComponents';
 import {
@@ -580,10 +581,17 @@ export struct OverviewView {
     return out;
   }
 
-  /** 装备迷你卡（对应网页 loadOverviewGear：奇数时第 1 张宽卡，冠军标👑） */
+  /** 装备迷你卡（对应网页 loadOverviewGear：全部视图走 allViewGear 范围+排序规则，奇数时第 1 张宽卡，冠军标👑） */
   private gearCards(): Array<OvGearCardParams> {
-    const list: Array<JsonObj> = DataRepository.getInstance().getGears();
+    const raw: Array<JsonObj> = DataRepository.getInstance().getGears();
     const out: Array<OvGearCardParams> = [];
+    if (raw.length === 0) {
+      return out;
+    }
+    const vr: GearViewResult = this.sportKey === 'ALL'
+      ? allViewGear(raw, this.uiConfig)
+      : sportViewGear(raw, this.sportKey);
+    const list: Array<JsonObj> = vr.items;
     if (list.length === 0) {
       return out;
     }
@@ -594,12 +602,23 @@ export struct OverviewView {
     for (let i = 0; i < shown.length; i++) {
       const g: JsonObj = shown[i];
       const gid: string = getStr(g, 'id');
-      const champion: boolean = i === 0 && getStr(g, 'fastest_pace', '--') !== '--';
-      const rankText: string = champion ? '👑' : String(i + 1);
-      const rankBg: string = champion ? '#FCD34D'
-        : (i === 1 ? '#E2E8F0' : (i === 2 ? '#FED7AA' : c.card));
-      const rankInk: string = champion ? '#7C4A03'
-        : (i === 1 ? '#475569' : (i === 2 ? '#7C2D12' : c.ink2));
+      const champion: boolean = !vr.plainRank && i === 0 && getStr(g, 'fastest_pace', '--') !== '--';
+      let rankText: string = String(i + 1);
+      let rankBg: string = c.card;
+      let rankInk: string = c.ink2;
+      if (!vr.plainRank) {
+        if (champion) {
+          rankText = '👑';
+          rankBg = '#FCD34D';
+          rankInk = '#7C4A03';
+        } else if (i === 1) {
+          rankBg = '#E2E8F0';
+          rankInk = '#475569';
+        } else if (i === 2) {
+          rankBg = '#FED7AA';
+          rankInk = '#7C2D12';
+        }
+      }
       const metrics: Array<OvGearMetric> = [
         { value: String(Math.round(getNum(g, 'session_count'))), label: '场次' },
         { value: String(Math.round(getNum(g, 'race_count'))), label: '赛事' },
@@ -1066,13 +1085,13 @@ export struct OverviewView {
   @Builder
   GearBlock() {
     Column({ space: 0 }) {
-      OvSectionTitle({ p: { c: this.c, title: '我的装备', sub: '平均速度最快' } as OvSectionParams })
+      OvSectionTitle({ p: { c: this.c, title: '我的装备', sub: gearActiveRuleLabel(this.uiConfig, this.sportKey) } as OvSectionParams })
       Grid() {
         ForEach(this.gearCards(), (g: OvGearCardParams) => {
           GridItem() {
             OvGearCard({ p: g })
           }
-        }, (g: OvGearCardParams) => g.name + g.rankText)
+        }, (g: OvGearCardParams) => g.name + g.rankText + String(this.gearVersion))
       }.columnsTemplate('1fr 1fr').rowsGap(8).columnsGap(8).width('100%')
     }
     .width('100%').padding(11)
@@ -1330,7 +1349,13 @@ export struct OverviewView {
           Column({ space: 14 }) {
             ForEach(this.moduleOrder(), (key: string) => {
               if (this.visible(key)) {
-                this.ModuleFor(key)
+                if (key === 'gear') {
+                  if (this.gearCards().length > 0) {
+                    this.ModuleFor(key)
+                  }
+                } else {
+                  this.ModuleFor(key)
+                }
               }
             }, (key: string) => key)
             Text(this.footerText()).fontSize(10.5).fontWeight(FontWeight.Medium)

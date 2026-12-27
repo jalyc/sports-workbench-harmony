@@ -86,6 +86,7 @@ export function StateBox(p: StateBoxParams) {
 /** 需要 X-Admin-Token 鉴权的服务器图片组件 */
 @Component
 export struct AuthImage {
+  @Watch('onPath')
   @Prop path: string = '';
   @Prop imgWidth: number = 48;
   @Prop imgHeight: number = 48;
@@ -94,6 +95,10 @@ export struct AuthImage {
   @State pixel: image.PixelMap | undefined = undefined;
 
   aboutToAppear(): void {
+    this.load();
+  }
+
+  onPath(): void {
     this.load();
   }
 

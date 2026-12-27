@@ -89,7 +89,9 @@ export struct AnalysisView {
   @State heatYearIdx: number = 0;
   @State metric: number = 0;
   @State actType: string = '全部';
+  @State aiPeriod: string = 'week';
   @State actShown: number = 60;
+  private actPageReady: boolean = false;
 
   private heatColors: Array<string> = ['#F8FAFC', '#BBF7D0', '#6EE7B7', '#34D399', '#059669'];
   private metricLabels: Array<string> = ['里程', '时长', '次数'];
@@ -105,10 +107,19 @@ export struct AnalysisView {
   private onVersion(): void {
     this.dash = DataRepository.getInstance().getDashboard();
     const cfg: JsonObj = DataRepository.getInstance().getUiConfig();
-    const def: string = getStr(cfg, 'default_sport', 'ALL');
+    const def: string = getStr(cfg, 'analysis_default_sport', 'ALL');
     if (def.length > 0 && this.sportKey === 'ALL') {
       this.sportKey = def;
     }
+    if (!this.actPageReady) {
+      this.actShown = this.pageSize();
+      this.actPageReady = true;
+    }
+  }
+
+  private pageSize(): number {
+    const ps: number = Math.round(getNum(DataRepository.getInstance().getUiConfig(), 'activity_page_size', 60));
+    return Math.max(1, Math.min(200, ps > 0 ? ps : 60));
   }
 
   private bucket(): JsonObj {
@@ -548,7 +559,17 @@ export struct AnalysisView {
                   InsightCellView({ c: this.c, cell: cell })
                 }, (cell: InsightCell) => cell.label)
               }.width('100%')
-              AiCard({ c: this.c, title: '训练总结', endpoint: '/api/ai/summary', autoLoad: false })
+              Row({ space: 6 }) {
+                ForEach(['week', 'month', 'year'], (pd: string) => {
+                  Text(pd === 'week' ? '本周' : (pd === 'month' ? '本月' : '本年')).fontSize(11)
+                    .fontColor(this.aiPeriod === pd ? '#FFFFFF' : WB.ink2)
+                    .backgroundColor(this.aiPeriod === pd ? this.c.primary : WB.card2)
+                    .padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(99)
+                    .onClick(() => { this.aiPeriod = pd; })
+                }, (pd: string) => pd)
+              }.width('100%')
+              AiCard({ c: this.c, title: '训练总结', endpoint: '/api/ai/summary?period=' + this.aiPeriod, autoLoad: true })
+              AiCard({ c: this.c, title: '运动画像', endpoint: '/api/ai/profile', autoLoad: true })
             }
             .padding(16).backgroundColor(this.c.card).borderRadius(16)
             .border({ width: 1, color: WB.line })
@@ -567,8 +588,6 @@ export struct AnalysisView {
                 .backgroundColor(WB.card2).fontColor(this.c.ink)
                 .border({ width: 1, color: WB.line }).borderRadius(8)
             }.width('100%').justifyContent(FlexAlign.End)
-
-            AiCard({ c: this.c, title: '运动画像', endpoint: '/api/ai/profile', autoLoad: false })
 
             Grid() {
               ForEach(this.pbCells(), (cell: PbCell) => {
@@ -667,7 +686,7 @@ export struct AnalysisView {
                       .fontColor(this.actType === t ? '#FFFFFF' : WB.ink2)
                       .backgroundColor(this.actType === t ? this.c.primary : WB.card2)
                       .padding({ left: 10, right: 10, top: 5, bottom: 5 }).borderRadius(99)
-                      .onClick(() => { this.actType = t; this.actShown = 60; })
+                      .onClick(() => { this.actType = t; this.actShown = this.pageSize(); })
                   }, (t: string) => t)
                 }
               }.scrollable(ScrollDirection.Horizontal).width('100%')
@@ -682,7 +701,7 @@ export struct AnalysisView {
                   Text('加载更多（还有 ' + String(this.actsOfType().length - this.actShown) + ' 条）')
                     .fontSize(12).fontColor(this.c.primary).width('100%').textAlign(TextAlign.Center)
                     .padding(10).backgroundColor(this.c.primarySoft).borderRadius(8)
-                    .onClick(() => { this.actShown = this.actShown + 60; })
+                    .onClick(() => { this.actShown = this.actShown + this.pageSize(); })
                 }
               }.width('100%')
             }

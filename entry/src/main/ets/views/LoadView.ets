@@ -137,6 +137,11 @@ export struct LoadView {
 
   private onVersion(): void {
     this.dash = DataRepository.getInstance().getDashboard();
+    const cfg: JsonObj = DataRepository.getInstance().getUiConfig();
+    const def: string = getStr(cfg, 'load_default_sport', 'ALL');
+    if (def.length > 0 && this.sportKey === 'ALL') {
+      this.sportKey = def;
+    }
   }
 
   private metrics(): JsonObj {
@@ -451,7 +456,7 @@ export struct LoadView {
               ForEach(this.adviceLines(), (line: string) => {
                 Text(line).fontSize(12).fontColor(WB.ink2).lineHeight(20).width('100%')
               }, (line: string) => line)
-              AiCard({ c: this.c, title: 'AI 负荷解读', endpoint: '/api/ai/load', autoLoad: false })
+              AiCard({ c: this.c, title: 'AI 负荷解读', endpoint: '/api/ai/load', autoLoad: true })
             }
             .padding(16).backgroundColor(this.c.card).borderRadius(16)
             .border({ width: 1, color: WB.line })

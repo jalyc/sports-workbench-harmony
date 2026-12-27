@@ -9,6 +9,7 @@ import { Dashboard, EventPlan, SportMeta } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
 import { ApiClient } from '../data/ApiClient';
 import { FileService } from '../data/FileService';
+import { AiCard } from '../components/AiCard';
 
 interface BtnParams {
   c: PaletteColors;
@@ -74,6 +75,7 @@ export struct PlansView {
   @Prop c: PaletteColors;
   @Watch('onVersion')
   @Prop version: number = 0;
+  @Prop aiEnabled: boolean = false;
   onOpenPlanDetail: (plan: EventPlan) => void = () => {};
   onReload: () => void = () => {};
 
@@ -1466,6 +1468,9 @@ export struct PlansView {
         Scroll() {
           Column() {
             this.TabSwitch()
+            if (this.aiEnabled) {
+              AiCard({ c: this.c, title: 'AI 训练建议', endpoint: '/api/ai/advice', autoLoad: true })
+            }
             if (this.tabIdx === 0) {
               this.PlanPanel()
             } else {

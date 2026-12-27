@@ -1,6 +1,6 @@
 import { DEFAULT_NAV, NAV_ICON, NavItem, PaletteColors, PALETTES } from '../common/Constants';
 import { colorsOf, resolveThemeMode } from '../common/Theme';
-import { JsonObj, getStr, getStrArr, getArr, getObj, getBool } from '../common/JsonUtil';
+import { JsonObj, getStr, getNum, getStrArr, getArr, getObj, getBool } from '../common/JsonUtil';
 import { Activity, AuthStatus, EventPlan, userFromJson } from '../data/Models';
 import { SessionStore } from '../data/SessionStore';
 import { DataRepository } from '../data/DataRepository';
@@ -19,6 +19,7 @@ import { AdminView } from '../views/AdminView';
 import { ActivityDetailView } from '../views/ActivityDetailView';
 import { PlanDetailView } from '../views/PlanDetailView';
 import { ReportDialog } from '../views/ReportDialogs';
+import { CoachPanel } from '../components/CoachPanel';
 
 /**
  * 运动工作台 HarmonyOS 原生入口页（100% ArkTS / ArkUI，无 WebView）
@@ -48,13 +49,27 @@ struct Index {
   @State activePlan: EventPlan | undefined = undefined;
   @State reportKind: string = '';
   @State reportLabel: string = '';
+  @State darkStart: number = 19;
+  @State darkEnd: number = 6;
+  @StorageLink('aiEnabled') aiEnabled: boolean = false;
+  @State coachEnabled: boolean = false;
+  @State visionReady: boolean = false;
+  @State showCoach: boolean = false;
   private tabsController: TabsController = new TabsController();
 
   aboutToAppear(): void {
     this.paletteKey = SessionStore.getConfigStr('palette', 'indigo');
-    this.darkMode = resolveThemeMode(SessionStore.getConfigStr('theme_mode', 'auto'));
+    this.loadDarkWindowFromStore();
+    this.darkMode = resolveThemeMode(SessionStore.getConfigStr('theme_mode', 'auto'), this.darkStart, this.darkEnd);
     this.c = colorsOf(this.paletteKey, this.darkMode);
     void this.boot();
+  }
+
+  private loadDarkWindowFromStore(): void {
+    const ds: number = parseInt(SessionStore.getConfigStr('dark_start', '19'), 10);
+    const de: number = parseInt(SessionStore.getConfigStr('dark_end', '6'), 10);
+    this.darkStart = (Number.isFinite(ds) && ds >= 0 && ds <= 23) ? ds : 19;
+    this.darkEnd = (Number.isFinite(de) && de >= 0 && de <= 23) ? de : 6;
   }
 
   private syncTheme(): void {
@@ -83,6 +98,9 @@ struct Index {
       this.loggedIn = status.authenticated;
       if (status.authenticated) {
         await this.loadData();
+      } else if (status.loginPalette.length > 0 && PALETTES[status.loginPalette] !== undefined) {
+        this.paletteKey = status.loginPalette;
+        this.syncTheme();
       }
     } catch (e) {
       this.toast = e instanceof Error ? e.message : '无法连接服务器';
@@ -96,7 +114,7 @@ struct Index {
     try {
       const ui: JsonObj = await repo.loadUiConfig();
       this.uiConfig = ui;
-      this.applyNavConfig(ui);
+      this.applyNavConfig(ui, repo.getNavItems());
       const key: string = getStr(ui, 'color_preset', getStr(ui, 'palette', this.paletteKey));
       if (key.length > 0 && PALETTES[key] !== undefined) {
         this.paletteKey = key;
@@ -104,41 +122,87 @@ struct Index {
       }
       const mode: string = getStr(ui, 'theme_mode', 'auto');
       SessionStore.setConfigValue('theme_mode', mode);
-      this.darkMode = resolveThemeMode(mode);
+      const ds: number = Math.max(0, Math.min(23, Math.round(getNum(ui, 'dark_start', 19))));
+      const de: number = Math.max(0, Math.min(23, Math.round(getNum(ui, 'dark_end', 6))));
+      this.darkStart = ds;
+      this.darkEnd = de;
+      SessionStore.setConfigValue('dark_start', String(ds));
+      SessionStore.setConfigValue('dark_end', String(de));
+      this.darkMode = resolveThemeMode(mode, this.darkStart, this.darkEnd);
       this.syncTheme();
     } catch (e) {
     }
     try { await repo.loadPlans(); } catch (e) {}
     try { await repo.loadGears(); } catch (e) {}
+    await this.loadAiStatus();
     this.dataVersion++;
   }
 
-  private applyNavConfig(ui: JsonObj): void {
-    const arrOrder: Array<string> = getStrArr(ui, 'nav_order');
-    let order: Array<string> = arrOrder;
+  private async loadAiStatus(): Promise<void> {
+    try {
+      const st: JsonObj = await ApiClient.getInstance().get('/api/ai/status');
+      this.aiEnabled = getBool(st, 'enabled', false);
+      this.coachEnabled = getBool(st, 'coach_enabled', false);
+      this.visionReady = getBool(st, 'vision_ready', false);
+      DataRepository.getInstance().setAiEnabled(this.aiEnabled);
+      if (!this.aiEnabled || !this.coachEnabled) {
+        this.showCoach = false;
+      }
+    } catch (e) {
+    }
+  }
+
+  private applyNavConfig(ui: JsonObj, navRaw: Array<JsonObj>): void {
+    const order0: Array<string> = getStrArr(ui, 'nav_order');
+    let order: Array<string> = order0;
     if (order.length === 0) {
-      order = getStr(ui, 'nav_order', '').split(',').filter((s: string) => s.length > 0);
+      const s: string = getStr(ui, 'nav_order', '');
+      if (s.length > 0) {
+        order = s.split(',').filter((x: string) => x.length > 0);
+      }
     }
     const labels: JsonObj = getObj(ui, 'nav_labels');
-    const out: Array<NavItem> = [];
-    const keys: Array<string> = order.length > 0 ? order : [];
-    if (order.length === 0) {
-      for (let i = 0; i < DEFAULT_NAV.length; i++) {
-        keys.push(DEFAULT_NAV[i].key);
+    const built: Array<NavItem> = [];
+    if (navRaw.length > 0) {
+      // 后端 nav_items 已合并自定义名称（含固定图标前缀），与网页端 navLabelByKey 一致
+      for (let i = 0; i < navRaw.length; i++) {
+        const k: string = getStr(navRaw[i], 'key');
+        const def: NavItem | undefined = DEFAULT_NAV.find((n: NavItem) => n.key === k);
+        if (k.length === 0 || def === undefined) {
+          continue;
+        }
+        const full: string = getStr(navRaw[i], 'label', def.label);
+        built.push({
+          key: def.key,
+          label: full.replace(new RegExp('^[^\\u4e00-\\u9fa5A-Za-z0-9]+\\s*'), ''),
+          icon: NAV_ICON[k] !== undefined ? NAV_ICON[k] : def.icon
+        });
       }
     }
-    for (let i = 0; i < keys.length; i++) {
-      const k: string = keys[i];
-      const def: NavItem | undefined = DEFAULT_NAV.find((n: NavItem) => n.key === k);
-      if (def === undefined) {
-        continue;
+    if (built.length === 0) {
+      for (let i = 0; i < DEFAULT_NAV.length; i++) {
+        const def: NavItem = DEFAULT_NAV[i];
+        const label: string = getStr(labels, def.key, def.label);
+        built.push({
+          key: def.key,
+          label: label.replace(new RegExp('^[^\\u4e00-\\u9fa5A-Za-z0-9]+\\s*'), ''),
+          icon: NAV_ICON[def.key] !== undefined ? NAV_ICON[def.key] : def.icon
+        });
       }
-      const label: string = getStr(labels, k, def.label);
-      out.push({
-        key: def.key,
-        label: label.replace(new RegExp('^[^\\u4e00-\\u9fa5A-Za-z0-9]+\\s*'), ''),
-        icon: getStr(ui, 'nav_icon_' + k, NAV_ICON[k] ?? def.icon)
-      });
+    }
+    const out: Array<NavItem> = [];
+    for (let i = 0; i < order.length; i++) {
+      for (let j = 0; j < built.length; j++) {
+        if (built[j].key === order[i] && out.indexOf(built[j]) < 0) {
+          out.push(built[j]);
+          break;
+        }
+      }
+    }
+    for (let j = 0; j < built.length; j++) {
+      if (out.indexOf(built[j]) < 0) {
+        out.push(built[j]);
+      }
     }
     if (out.length > 0) {
       this.navItems = out;
@@ -158,6 +222,11 @@ struct Index {
     this.loggedIn = false;
     this.activeActivityId = '';
     this.activePlan = undefined;
+    this.showCoach = false;
+    this.aiEnabled = false;
+    this.coachEnabled = false;
+    this.visionReady = false;
+    DataRepository.getInstance().setAiEnabled(false);
   }
 
   private async onRefresh(): Promise<void> {
@@ -227,7 +296,7 @@ struct Index {
       })
     } else if (key === 'plans') {
       PlansView({
-        c: this.c, version: this.dataVersion,
+        c: this.c, version: this.dataVersion, aiEnabled: this.aiEnabled,
         onOpenPlanDetail: (p: EventPlan) => { this.activePlan = p; },
         onReload: () => { void this.loadData(); }
       })
@@ -245,6 +314,7 @@ struct Index {
     } else if (key === 'gear') {
       GearView({
         c: this.c, version: this.dataVersion,
+        onOpenActivity: (id: string) => { this.activeActivityId = id; },
         onReload: () => { void this.loadData(); }
       })
     } else if (key === 'races') {
@@ -258,8 +328,10 @@ struct Index {
         c: this.c,
         onThemeChanged: () => {
           this.paletteKey = SessionStore.getConfigStr('palette', 'indigo');
-          this.darkMode = resolveThemeMode(SessionStore.getConfigStr('theme_mode', 'auto'));
+          this.loadDarkWindowFromStore();
+          this.darkMode = resolveThemeMode(SessionStore.getConfigStr('theme_mode', 'auto'), this.darkStart, this.darkEnd);
           this.syncTheme();
+          void this.loadData();
         },
         onReload: () => { void this.loadData(); }
       })
@@ -344,6 +416,7 @@ struct Index {
         ActivityDetailView({
           c: this.c, activity: this.activeActivity() as Activity,
           gears: DataRepository.getInstance().getGears(),
+          aiEnabled: this.aiEnabled, aiVisionReady: this.visionReady,
           onClose: () => { this.activeActivityId = ''; },
           onReload: () => { void this.loadData(); }
         })
@@ -371,6 +444,38 @@ struct Index {
           c: this.c, kind: this.reportKind, label: this.reportLabel,
           onClose: () => { this.reportLabel = ''; }
         })
+      }
+
+      // AI 教练悬浮入口（仅开启 AI 且启用教练问答时显示）
+      if (this.loggedIn && this.aiEnabled && this.coachEnabled && this.activeActivityId.length === 0) {
+        Column() {
+          Text('🤖').fontSize(24)
+        }
+        .width(52)
+        .height(52)
+        .borderRadius(26)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .backgroundColor(this.c.indigo)
+        .shadow({ radius: 14, color: '#40000000', offsetX: 0, offsetY: 4 })
+        .position({ x: '80%', y: '80%' })
+        .zIndex(60)
+        .onClick(() => { this.showCoach = true; })
+      }
+
+      // AI 教练问答面板
+      if (this.showCoach && this.loggedIn) {
+        Column() {
+          CoachPanel({
+            c: this.c, visible: this.showCoach,
+            onClose: () => { this.showCoach = false; }
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#66000000')
+        .justifyContent(FlexAlign.End)
+        .zIndex(70)
       }
 
       if (this.toast.length > 0) {

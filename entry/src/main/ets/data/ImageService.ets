@@ -157,6 +157,15 @@ export class ImageService {
     return getStr(r, 'ok') === 'true';
   }
 
+  static async uploadGearRetireImage(gid: string, idx: number): Promise<boolean> {
+    const data: string = await ImageService.pickBase64();
+    if (data.length === 0) {
+      return false;
+    }
+    const r: JsonObj = await ImageService.upload('/api/gear/retire-image', { 'id': gid, 'idx': idx, 'data': data });
+    return getStr(r, 'ok') === 'true';
+  }
+
   static async uploadAvatar(): Promise<boolean> {
     const data: string = await ImageService.pickBase64();
     if (data.length === 0) {

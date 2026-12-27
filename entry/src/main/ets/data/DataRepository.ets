@@ -22,6 +22,8 @@ export class DataRepository {
   private plans: Array<EventPlan> = [];
   private gears: Array<JsonObj> = [];
   private races: Array<JsonObj> = [];
+  private navItems: Array<JsonObj> = [];
+  private aiOnFlag: boolean = false;
 
   static getInstance(): DataRepository {
     return DataRepository.instance;
@@ -57,6 +59,18 @@ export class DataRepository {
 
   getRaces(): Array<JsonObj> {
     return this.races;
+  }
+
+  getNavItems(): Array<JsonObj> {
+    return this.navItems;
+  }
+
+  setAiEnabled(v: boolean): void {
+    this.aiOnFlag = v;
+  }
+
+  isAiEnabled(): boolean {
+    return this.aiOnFlag;
   }
 
   /** 与网页端 applyAuthoritativeWeightFE 对称 */
@@ -136,6 +150,32 @@ export class DataRepository {
     this.cached = undefined;
   }
 
+  /**
+   * 用户级运动类型白名单（与网页端 enabledSportList 对称）：
+   * auto_sports 缺省/true=自动模式显示全部（忽略白名单）；仅显式 false 时按 enabled_sports 过滤（ALL 始终保留）。
+   */
+  private applyUserSportFilter(): void {
+    const d: Dashboard | undefined = this.cached;
+    if (d === undefined) {
+      return;
+    }
+    if (this.uiConfig['auto_sports'] !== false) {
+      return;
+    }
+    const es: Object | undefined = this.uiConfig['enabled_sports'];
+    if (es === undefined || es === null || !Array.isArray(es)) {
+      return;
+    }
+    const allow: Array<string> = [];
+    for (let i = 0; i < es.length; i++) {
+      const v: Object = es[i];
+      if (typeof v === 'string') {
+        allow.push(v as string);
+      }
+    }
+    d.sportList = d.sportList.filter((s: SportMeta) => s.key === 'ALL' || allow.indexOf(s.key) >= 0);
+  }
+
   async loadAll(): Promise<Dashboard> {
     const r: JsonObj = await ApiClient.getInstance().get('/api/dashboard');
     const d: JsonObj = getObj(r, 'data');
@@ -143,6 +183,7 @@ export class DataRepository {
     this.rawDashboard = d;
     this.cached = DataRepository.toDashboard(d);
     this.races = getArr(getObj(d, 'races'), 'list');
+    this.applyUserSportFilter();
     return this.cached;
   }
 
@@ -155,6 +196,11 @@ export class DataRepository {
     const r: JsonObj = await ApiClient.getInstance().get('/api/ui-config');
     const ui: JsonObj = getObj(r, 'ui');
     this.uiConfig = Object.keys(ui).length > 0 ? ui : getObj(r, 'data');
+    const navs: Array<JsonObj> = getArr(r, 'nav_items');
+    if (navs.length > 0) {
+      this.navItems = navs;
+    }
+    this.applyUserSportFilter();
     return this.uiConfig;
   }
 
