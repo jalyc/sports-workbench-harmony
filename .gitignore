@@ -1,0 +1,10 @@
+/node_modules
+/oh_modules
+/.hvigor
+/build
+/.preview
+/**/build
+*.hap
+*.app
+local.properties
+.DS_Store
