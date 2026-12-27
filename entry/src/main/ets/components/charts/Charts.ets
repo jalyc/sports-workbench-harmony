@@ -12,7 +12,7 @@ export interface ChartPoint {
 export struct BarChartCanvas {
   @Prop points: Array<ChartPoint> = [];
   @Prop c: PaletteColors;
-  @Prop height: number = 170;
+  @Prop chartHeight: number = 170;
   @Prop unit: string = '';
   @Prop highlightLast: boolean = true;
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
@@ -87,7 +87,7 @@ export struct BarChartCanvas {
     Column() {
       Canvas(this.ctx)
         .width('100%')
-        .height(this.height)
+        .height(this.chartHeight)
         .onReady(() => { this.draw(); })
     }
     .width('100%')
@@ -99,7 +99,7 @@ export struct BarChartCanvas {
 export struct LineChartCanvas {
   @Prop points: Array<ChartPoint> = [];
   @Prop c: PaletteColors;
-  @Prop height: number = 180;
+  @Prop chartHeight: number = 180;
   @Prop crossYear: boolean = false;
   @Prop showSecond: boolean = false;
   @Prop secondColor: string = '#EC4899';
@@ -194,7 +194,7 @@ export struct LineChartCanvas {
   build() {
     Canvas(this.ctx)
       .width('100%')
-      .height(this.height)
+      .height(this.chartHeight)
       .onReady(() => { this.draw(); })
   }
 }

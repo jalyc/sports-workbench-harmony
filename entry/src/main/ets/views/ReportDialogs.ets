@@ -60,7 +60,7 @@ export struct ReportDialog {
         if (this.weeks().length > 0) {
           Column({ space: 6 }) {
             SectionTitle({ c: this.c, title: '周分布' })
-            BarChartCanvas({ c: this.c, points: this.weeks(), height: 150 })
+            BarChartCanvas({ c: this.c, points: this.weeks(), chartHeight: 150 })
           }
         }
 

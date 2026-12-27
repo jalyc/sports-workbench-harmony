@@ -11,8 +11,8 @@ import { SectionTitle, StateBox, KpiCell } from '../components/CommonComponents'
 @Component
 export struct SyncView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   onReload: () => void = () => {};
   onLogout: () => void = () => {};
 

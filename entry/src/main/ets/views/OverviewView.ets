@@ -1,7 +1,7 @@
 import { PaletteColors, SPORT_ICON } from '../common/Constants';
 import { fmtKm, fmtNum, fmtDurClock, fmtPace, fmtDateShort } from '../common/Format';
 import { JsonObj, getStr, getNum, getArr, getObj, getBool } from '../common/JsonUtil';
-import { Dashboard, Activity, EventPlan, WellnessPoint, eventFromJson, wellnessFromJson } from '../data/Models';
+import { Dashboard, Activity, EventPlan, SportMeta, WellnessPoint, eventFromJson, wellnessFromJson } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
 import { SectionTitle, KpiCell, StateBox, TagChip } from '../components/CommonComponents';
 import { BarChartCanvas, ChartPoint, LineChartCanvas } from '../components/charts/Charts';
@@ -10,8 +10,8 @@ import { BarChartCanvas, ChartPoint, LineChartCanvas } from '../components/chart
 @Component
 export struct OverviewView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   @Prop uiConfig: JsonObj = {} as JsonObj;
   onOpenActivity: (id: string) => void = () => {};
   onOpenPlan: (plan: EventPlan) => void = () => {};
@@ -101,6 +101,16 @@ export struct OverviewView {
     const out: Array<string> = ['全部'];
     for (let i = 0; i < d.years.length; i++) {
       out.push(getStr(d.years[i], 'label'));
+    }
+    return out;
+  }
+
+  private yearSelectOptions(): Array<SelectOption> {
+    const out: Array<SelectOption> = [];
+    const labels: Array<string> = this.yearOptions();
+    for (let i = 0; i < labels.length; i++) {
+      const opt: SelectOption = { value: labels[i] };
+      out.push(opt);
     }
     return out;
   }
@@ -211,7 +221,7 @@ export struct OverviewView {
         .fontColor(this.c.ink)
         .layoutWeight(1)
         .height(36)
-      Select(this.yearOptions())
+      Select(this.yearSelectOptions())
         .selected(this.yearIdx)
         .value(this.yearOptions()[this.yearIdx] ?? '全部')
         .onSelect((idx: number, _v: string) => { this.yearIdx = idx; })
@@ -223,12 +233,15 @@ export struct OverviewView {
   }
 
   private sportSelectOptions(): Array<SelectOption> {
-    const out: Array<SelectOption> = [{ value: '全部运动' }];
+    const out: Array<SelectOption> = [];
+    const first: SelectOption = { value: '全部运动' };
+    out.push(first);
     const d: Dashboard | undefined = this.dash;
     if (d !== undefined) {
       for (let i = 0; i < d.sportList.length; i++) {
         const s: SportMeta = d.sportList[i];
-        out.push({ value: (SPORT_ICON[s.key] ?? '🏅') + ' ' + s.label });
+        const opt: SelectOption = { value: (SPORT_ICON[s.key] ?? '🏅') + ' ' + s.label };
+        out.push(opt);
       }
     }
     return out;
@@ -284,7 +297,7 @@ export struct OverviewView {
                   } else if (key === 'bars') {
                     SectionTitle({ c: this.c, title: '每月运动量', sub: '公里' })
                     Column() {
-                      BarChartCanvas({ c: this.c, points: this.monthBars(), height: 170 })
+                      BarChartCanvas({ c: this.c, points: this.monthBars(), chartHeight: 170 })
                     }.padding(12).backgroundColor(this.c.card).borderRadius(14)
                   } else if (key === 'month' || key === 'load') {
                     SectionTitle({ c: this.c, title: key === 'month' ? '月度运动报告' : '训练负荷趋势' })
@@ -301,7 +314,7 @@ export struct OverviewView {
                           .onClick(() => { this.onOpenReport('month', getStr(m, 'label')); })
                         }, (m: JsonObj) => getStr(m, 'label'))
                       } else {
-                        LineChartCanvas({ c: this.c, points: this.trendPoints(), height: 150, showSecond: true })
+                        LineChartCanvas({ c: this.c, points: this.trendPoints(), chartHeight: 150, showSecond: true })
                       }
                     }.padding(12).backgroundColor(this.c.card).borderRadius(14)
                   } else if (key === 'recent') {

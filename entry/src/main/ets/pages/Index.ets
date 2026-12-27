@@ -100,7 +100,12 @@ struct Index {
     const order: Array<string> = getStr(ui, 'nav_order', '').split(',').filter((s: string) => s.length > 0);
     const labels: JsonObj = getObj(ui, 'nav_labels');
     const out: Array<NavItem> = [];
-    const keys: Array<string> = order.length > 0 ? order : DEFAULT_NAV.map((n: NavItem) => n.key);
+    const keys: Array<string> = order.length > 0 ? order : [];
+    if (order.length === 0) {
+      for (let i = 0; i < DEFAULT_NAV.length; i++) {
+        keys.push(DEFAULT_NAV[i].key);
+      }
+    }
     for (let i = 0; i < keys.length; i++) {
       const k: string = keys[i];
       const def: NavItem | undefined = DEFAULT_NAV.find((n: NavItem) => n.key === k);

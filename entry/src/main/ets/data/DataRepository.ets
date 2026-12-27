@@ -1,7 +1,7 @@
 import { ApiClient } from './ApiClient';
 import { SessionStore } from './SessionStore';
 import { AUTH_WEIGHT_START, AUTH_WEIGHT_END, AUTH_WEIGHT_HIDE, AUTH_WEIGHT_MAP } from '../common/Constants';
-import { JsonObj, getObj, getArr, getStr, asObj, hasKey } from '../common/JsonUtil';
+import { JsonObj, getObj, getArr, getStr, getNum, asObj, hasKey } from '../common/JsonUtil';
 import {
   AuthStatus, Dashboard, UserInfo, Athlete, Activity, EventPlan,
   LoadPoint, WellnessPoint, SportMeta,
@@ -178,8 +178,12 @@ export class DataRepository {
   async loadPlans(): Promise<Array<EventPlan>> {
     const r: JsonObj = await ApiClient.getInstance().get('/api/plans');
     const arr: Array<JsonObj> = getArr(r, 'events');
-    const out: Array<EventPlan> = arr.length > 0 ? arr : getArr(getObj(r, 'data'), 'events');
-    this.plans = out.map((o: JsonObj) => eventFromJson(o));
+    const out: Array<JsonObj> = arr.length > 0 ? arr : getArr(getObj(r, 'data'), 'events');
+    const plans: Array<EventPlan> = [];
+    for (let i = 0; i < out.length; i++) {
+      plans.push(eventFromJson(out[i]));
+    }
+    this.plans = plans;
     return this.plans;
   }
 
@@ -197,11 +201,25 @@ export class DataRepository {
       weight: getNum(athRaw, 'weight'), maxHr: getNum(athRaw, 'max_hr'),
       ftp: getNum(athRaw, 'ftp'), timezone: getStr(athRaw, 'timezone')
     };
-    const acts: Array<Activity> = getArr(d, 'activities').map((o: JsonObj) => activityFromJson(o));
-    const events: Array<EventPlan> = getArr(d, 'events').map((o: JsonObj) => eventFromJson(o));
-    const load: Array<LoadPoint> = getArr(d, 'load').map((o: JsonObj) => ({
-      date: getStr(o, 'date'), ctl: getNum(o, 'ctl'), atl: getNum(o, 'atl'), tsb: getNum(o, 'tsb')
-    }));
+    const rawActs: Array<JsonObj> = getArr(d, 'activities');
+    const acts: Array<Activity> = [];
+    for (let i = 0; i < rawActs.length; i++) {
+      acts.push(activityFromJson(rawActs[i]));
+    }
+    const rawEvents: Array<JsonObj> = getArr(d, 'events');
+    const events: Array<EventPlan> = [];
+    for (let i = 0; i < rawEvents.length; i++) {
+      events.push(eventFromJson(rawEvents[i]));
+    }
+    const rawLoad: Array<JsonObj> = getArr(d, 'load');
+    const load: Array<LoadPoint> = [];
+    for (let i = 0; i < rawLoad.length; i++) {
+      const lp: LoadPoint = {
+        date: getStr(rawLoad[i], 'date'), ctl: getNum(rawLoad[i], 'ctl'),
+        atl: getNum(rawLoad[i], 'atl'), tsb: getNum(rawLoad[i], 'tsb')
+      };
+      load.push(lp);
+    }
     const ll: JsonObj = getObj(d, 'load_latest');
     const loadLatest: LoadPoint = {
       date: getStr(ll, 'date'), ctl: getNum(ll, 'ctl'), atl: getNum(ll, 'atl'), tsb: getNum(ll, 'tsb')
@@ -237,13 +255,27 @@ export class DataRepository {
       }
       return w;
     };
-    const wellness: Array<WellnessPoint> = getArr(d, 'wellness').map((o: JsonObj) => toWell(o, 'date'));
-    const wellnessAll: Array<WellnessPoint> = getArr(d, 'wellness_all').map((o: JsonObj) => toWell(o, 'id'));
-    const sportList: Array<SportMeta> = getArr(d, 'sport_list').map((o: JsonObj) => ({
-      key: getStr(o, 'key'), label: getStr(o, 'label'), icon: getStr(o, 'icon'),
-      category: getStr(o, 'category'), isDistance: getStr(o, 'is_distance') === 'true',
-      paceUnit: getStr(o, 'pace_unit'), pbKind: getStr(o, 'pb_kind'), count: getNum(o, 'count')
-    }));
+    const rawWellness: Array<JsonObj> = getArr(d, 'wellness');
+    const wellness: Array<WellnessPoint> = [];
+    for (let i = 0; i < rawWellness.length; i++) {
+      wellness.push(toWell(rawWellness[i], 'date'));
+    }
+    const rawWellnessAll: Array<JsonObj> = getArr(d, 'wellness_all');
+    const wellnessAll: Array<WellnessPoint> = [];
+    for (let i = 0; i < rawWellnessAll.length; i++) {
+      wellnessAll.push(toWell(rawWellnessAll[i], 'id'));
+    }
+    const rawSports: Array<JsonObj> = getArr(d, 'sport_list');
+    const sportList: Array<SportMeta> = [];
+    for (let i = 0; i < rawSports.length; i++) {
+      const o: JsonObj = rawSports[i];
+      const sm: SportMeta = {
+        key: getStr(o, 'key'), label: getStr(o, 'label'), icon: getStr(o, 'icon'),
+        category: getStr(o, 'category'), isDistance: getStr(o, 'is_distance') === 'true',
+        paceUnit: getStr(o, 'pace_unit'), pbKind: getStr(o, 'pb_kind'), count: getNum(o, 'count')
+      };
+      sportList.push(sm);
+    }
     return {
       athlete: athlete, activities: acts, events: events, load: load, loadLatest: loadLatest,
       wellness: wellness, wellnessAll: wellnessAll,

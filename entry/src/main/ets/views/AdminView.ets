@@ -9,8 +9,8 @@ import { SectionTitle, StateBox } from '../components/CommonComponents';
 @Component
 export struct AdminView {
   @Prop c: PaletteColors;
-  @Prop onThemeChanged: () => void = () => {};
-  @Prop onReload: () => void = () => {};
+  onThemeChanged: () => void = () => {};
+  onReload: () => void = () => {};
 
   @State groups: Array<string> = ['外观主题', '数据呈现', '训练统计', 'AI 与通知', '系统与用户'];
   @State groupIdx: number = 0;

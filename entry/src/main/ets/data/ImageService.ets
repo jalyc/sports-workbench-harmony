@@ -6,7 +6,7 @@ import { ApiClient } from './ApiClient';
 import { JsonObj, getStr } from '../common/JsonUtil';
 
 /**
- * 图片服务：与网页端共用服务器图片存储（/api/*/image）。
+ * 图片服务：与网页端共用服务器图片存储（/api 图片接口）。
  * 所有读取均带 X-Admin-Token，通过 ArrayBuffer 解码为 PixelMap；
  * 上传通过系统相册选择器 → base64 → JSON POST，与后端 UploadFile 接口完全对齐。
  */
@@ -115,7 +115,7 @@ export class ImageService {
       } catch (e) {
         return '';
       }
-      return util.Base64.encodeToString(new Uint8Array(buf), false);
+      return new util.Base64Helper().encodeToStringSync(new Uint8Array(buf));
     } finally {
       try {
         fs.closeSync(opened);

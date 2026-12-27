@@ -12,8 +12,8 @@ import { SectionTitle, StateBox, TagChip, ConfirmSheet } from '../components/Com
 @Component
 export struct PlansView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   onOpenPlanDetail: (plan: EventPlan) => void = () => {};
   onReload: () => void = () => {};
 

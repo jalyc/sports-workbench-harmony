@@ -12,8 +12,8 @@ import { AiCard } from '../components/AiCard';
 @Component
 export struct HealthView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   onReload: () => void = () => {};
 
   @State dash: Dashboard | undefined = undefined;
@@ -138,7 +138,7 @@ export struct HealthView {
                 ? ('近 90 天 · ' + this.metricUnit(this.metric)) : '近 90 天')
                 .fontSize(12).fontColor(this.c.sub)
               if (this.metricPoints(this.metric).length >= 2) {
-                LineChartCanvas({ c: this.c, points: this.metricPoints(this.metric), height: 200, crossYear: true })
+                LineChartCanvas({ c: this.c, points: this.metricPoints(this.metric), chartHeight: 200, crossYear: true })
               } else {
                 Text('暂无足够数据绘制趋势').fontSize(12).fontColor(this.c.sub)
               }

@@ -11,8 +11,8 @@ import { AiCard } from '../components/AiCard';
 @Component
 export struct LoadView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   onOpenActivity: (id: string) => void = () => {};
 
   @State dash: Dashboard | undefined = undefined;
@@ -97,7 +97,7 @@ export struct LoadView {
               LineChartCanvas({
                 c: this.c,
                 points: this.linePoints(),
-                height: 200,
+                chartHeight: 200,
                 crossYear: true,
                 showSecond: true,
                 secondColor: '#EC4899'
@@ -115,7 +115,7 @@ export struct LoadView {
                     .onClick(() => { this.seg = idx; })
                 }, (s: string) => s)
               }
-              BarChartCanvas({ c: this.c, points: this.weeklyBars(), height: 170 })
+              BarChartCanvas({ c: this.c, points: this.weeklyBars(), chartHeight: 170 })
             }.padding(14).backgroundColor(this.c.card).borderRadius(16)
 
             AiCard({ c: this.c, title: '负荷 AI 解读', endpoint: '/api/ai/load', autoLoad: false })

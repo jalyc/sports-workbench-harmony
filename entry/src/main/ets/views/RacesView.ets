@@ -1,5 +1,5 @@
 import { PaletteColors } from '../common/Constants';
-import { fmtKm, fmtNum, fmtDurClock, fmtDateCn } from '../common/Format';
+import { fmtKm, fmtNum, fmtDurClock, fmtPace, fmtDateCn } from '../common/Format';
 import { JsonObj, getStr, getNum, getBool, getArr, hasKey } from '../common/JsonUtil';
 import { Dashboard, Activity } from '../data/Models';
 import { DataRepository } from '../data/DataRepository';
@@ -12,8 +12,8 @@ import { AiCard } from '../components/AiCard';
 @Component
 export struct RacesView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   onOpenActivity: (id: string) => void = () => {};
   onReload: () => void = () => {};
 
@@ -69,6 +69,16 @@ export struct RacesView {
       }
     }
     return Array.from(set).sort().reverse();
+  }
+
+  private yearSelectOptions(): Array<SelectOption> {
+    const out: Array<SelectOption> = [];
+    const labels: Array<string> = this.years();
+    for (let i = 0; i < labels.length; i++) {
+      const opt: SelectOption = { value: labels[i] };
+      out.push(opt);
+    }
+    return out;
   }
 
   private raceName(a: Activity): string {
@@ -145,7 +155,7 @@ export struct RacesView {
       Row({ space: 8 }) {
         SectionTitle({ c: this.c, title: '我的赛事' })
         Blank()
-        Select(this.years().map((y: string) => ({ value: y })))
+        Select(this.yearSelectOptions())
           .value(this.filterYear).height(34).fontColor(this.c.ink).backgroundColor(this.c.card)
           .onSelect((idx: number, val: string) => { this.filterYear = val; })
       }.width('100%').padding({ left: 14, right: 14, top: 10 })

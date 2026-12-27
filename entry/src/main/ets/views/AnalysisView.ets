@@ -11,8 +11,8 @@ import { AiCard } from '../components/AiCard';
 @Component
 export struct AnalysisView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   onOpenActivity: (id: string) => void = () => {};
 
   @State dash: Dashboard | undefined = undefined;
@@ -151,7 +151,7 @@ export struct AnalysisView {
                     .onClick(() => { this.metric = idx; })
                 }, (m: string) => m)
               }
-              BarChartCanvas({ c: this.c, points: this.weeklyPoints(), height: 170 })
+              BarChartCanvas({ c: this.c, points: this.weeklyPoints(), chartHeight: 170 })
             }.padding(14).backgroundColor(this.c.card).borderRadius(16)
 
             // 训练热力日历
@@ -163,12 +163,12 @@ export struct AnalysisView {
             // 星期偏好 + 距离分布
             Column({ space: 8 }) {
               SectionTitle({ c: this.c, title: '星期几训练偏好' })
-              BarChartCanvas({ c: this.c, points: this.weekdayPoints(), height: 140, highlightLast: false })
+              BarChartCanvas({ c: this.c, points: this.weekdayPoints(), chartHeight: 140, highlightLast: false })
             }.padding(14).backgroundColor(this.c.card).borderRadius(16)
 
             Column({ space: 8 }) {
               SectionTitle({ c: this.c, title: '距离区间分布' })
-              BarChartCanvas({ c: this.c, points: this.distPoints(), height: 140, highlightLast: false })
+              BarChartCanvas({ c: this.c, points: this.distPoints(), chartHeight: 140, highlightLast: false })
             }.padding(14).backgroundColor(this.c.card).borderRadius(16)
 
             // AI 能力

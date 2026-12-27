@@ -4,15 +4,15 @@ import { JsonObj, getStr, getNum, getBool, getArr, getObj } from '../common/Json
 import { DataRepository } from '../data/DataRepository';
 import { ApiClient } from '../data/ApiClient';
 import { ImageService } from '../data/ImageService';
-import { SectionTitle, StateBox, AuthImage, TagChip, ConfirmSheet } from '../components/CommonComponents';
+import { SectionTitle, KpiCell, StateBox, AuthImage, TagChip, ConfirmSheet } from '../components/CommonComponents';
 import { AiCard } from '../components/AiCard';
 
 /** 我的装备：卡片列表、图片上传、增删改、寿命、关联运动、PB、退役照、双向同步 */
 @Component
 export struct GearView {
   @Prop c: PaletteColors;
-  @Prop version: number = 0;
   @Watch('onVersion')
+  @Prop version: number = 0;
   onReload: () => void = () => {};
 
   @State gears: Array<JsonObj> = [];

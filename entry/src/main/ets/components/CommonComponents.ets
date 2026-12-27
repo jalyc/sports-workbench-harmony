@@ -2,13 +2,39 @@ import { image } from '@kit.ImageKit';
 import { PaletteColors } from '../common/Constants';
 import { ImageService } from '../data/ImageService';
 
+/** 全局 @Builder 仅支持单参数按引用传递，必须用显式接口承载对象字面量 */
+export interface SectionTitleParams {
+  c: PaletteColors;
+  title: string;
+  sub?: string;
+}
+
+export interface KpiCellParams {
+  c: PaletteColors;
+  label: string;
+  value: string;
+  unit?: string;
+}
+
+export interface TagChipParams {
+  c: PaletteColors;
+  text: string;
+  active?: boolean;
+}
+
+export interface StateBoxParams {
+  c: PaletteColors;
+  text: string;
+  loading?: boolean;
+}
+
 @Builder
-export function SectionTitle(c: PaletteColors, title: string, sub: string = '') {
+export function SectionTitle(p: SectionTitleParams) {
   Row({ space: 8 }) {
-    Circle().width(8).height(8).fill(c.primary)
-    Text(title).fontSize(17).fontWeight(FontWeight.Bold).fontColor(c.ink)
-    if (sub.length > 0) {
-      Text(sub).fontSize(12).fontColor(c.sub).layoutWeight(1).textAlign(TextAlign.End)
+    Circle().width(8).height(8).fill(p.c.primary)
+    Text(p.title).fontSize(17).fontWeight(FontWeight.Bold).fontColor(p.c.ink)
+    if ((p.sub ?? '').length > 0) {
+      Text(p.sub ?? '').fontSize(12).fontColor(p.c.sub).layoutWeight(1).textAlign(TextAlign.End)
     } else {
       Blank()
     }
@@ -18,39 +44,39 @@ export function SectionTitle(c: PaletteColors, title: string, sub: string = '') 
 }
 
 @Builder
-export function KpiCell(c: PaletteColors, label: string, value: string, unit: string = '') {
+export function KpiCell(p: KpiCellParams) {
   Column({ space: 4 }) {
-    Text(label).fontSize(12).fontColor(c.sub).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+    Text(p.label).fontSize(12).fontColor(p.c.sub).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     Row({ space: 2 }) {
-      Text(value).fontSize(21).fontWeight(FontWeight.Bold).fontColor(c.ink).maxLines(1)
-      if (unit.length > 0) {
-        Text(unit).fontSize(11).fontColor(c.sub)
+      Text(p.value).fontSize(21).fontWeight(FontWeight.Bold).fontColor(p.c.ink).maxLines(1)
+      if ((p.unit ?? '').length > 0) {
+        Text(p.unit ?? '').fontSize(11).fontColor(p.c.sub)
       }
     }
   }
   .padding(12)
-  .backgroundColor(c.primarySoft)
+  .backgroundColor(p.c.primarySoft)
   .borderRadius(12)
   .layoutWeight(1)
 }
 
 @Builder
-export function TagChip(c: PaletteColors, text: string, active: boolean = false) {
-  Text(text)
+export function TagChip(p: TagChipParams) {
+  Text(p.text)
     .fontSize(11)
-    .fontColor(active ? c.card : c.primary)
-    .backgroundColor(active ? c.primary : c.primarySoft)
+    .fontColor(p.active === true ? p.c.card : p.c.primary)
+    .backgroundColor(p.active === true ? p.c.primary : p.c.primarySoft)
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
     .borderRadius(99)
 }
 
 @Builder
-export function StateBox(c: PaletteColors, text: string, loading: boolean = false) {
+export function StateBox(p: StateBoxParams) {
   Column({ space: 10 }) {
-    if (loading) {
-      LoadingProgress().width(30).height(30).color(c.primary)
+    if (p.loading === true) {
+      LoadingProgress().width(30).height(30).color(p.c.primary)
     }
-    Text(text).fontSize(13).fontColor(c.sub).textAlign(TextAlign.Center)
+    Text(p.text).fontSize(13).fontColor(p.c.sub).textAlign(TextAlign.Center)
   }
   .width('100%')
   .padding(24)
