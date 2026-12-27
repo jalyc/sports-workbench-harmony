@@ -318,10 +318,15 @@ struct Index {
       }
 
       if (this.toast.length > 0) {
-        Text(this.toast).fontSize(12).fontColor('#FFFFFF').backgroundColor('#CC1E1B4B')
-          .padding({ left: 14, right: 14, top: 8, bottom: 8 }).borderRadius(99)
-          .position({ x: '15%', y: 70 }).zIndex(99)
-          .onClick(() => { this.toast = ''; })
+        Column() {
+          Text(this.toast).fontSize(12).fontColor('#FFFFFF').backgroundColor('#CC1E1B4B')
+            .padding({ left: 14, right: 14, top: 8, bottom: 8 }).borderRadius(99)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .width('100%').padding({ left: 16, right: 16 })
+        .alignItems(HorizontalAlign.Center)
+        .position({ x: 0, y: '86%' }).zIndex(99)
+        .onClick(() => { this.toast = ''; })
       }
     }
     .width('100%')
